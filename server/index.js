@@ -6,13 +6,16 @@ import {createApp} from './http.js';
 import {backupNow,pruneBackups} from './backup.js';
 import {DEFAULT_PEOPLE} from '../src/access.js';
 import {bootstrapAdmin} from './bootstrap.js';
+import {Offsite,offsiteConfig} from './offsite.js';
 
 const config=loadConfig();
 const log=message=>console.error(`[${new Date().toISOString()}] ${message}`);
 const db=openDatabase(config.dbFile);
 const store=new Store(db,{onWarning:log});
 const auth=new Auth(db,{sessionDays:config.sessionDays});
-const server=await createApp({store,auth,config,log});
+const offsite=new Offsite(store,offsiteConfig(),{log});
+const server=await createApp({store,auth,config,log,offsite});
+offsite.start();
 
 try{await bootstrapAdmin(auth,process.env,log);}catch(error){log('Boshliq hisobini yaratib bo‘lmadi: '+error.message);}
 const missing=DEFAULT_PEOPLE.filter(p=>!auth.hasAccount(p.id));

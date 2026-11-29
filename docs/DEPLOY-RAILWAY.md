@@ -24,6 +24,7 @@ O‘zgaruvchilar (Variables):
 | `TZ_PUBLIC_URL` | `https://<railway domeni>` (oxirida `/` yo‘q) |
 | `RAILPACK_NODE_VERSION` | `24` |
 | `TZ_BOOTSTRAP_PASSWORD` | **faqat birinchi marta**, pastga qarang |
+| `TZ_OFFSITE_URL`, `TZ_OFFSITE_TOKEN`, `TZ_OFFSITE_KEY` | Google Drive’ga shifrlangan kunlik zaxira: [BACKUP-GOOGLE-DRIVE.md](BACKUP-GOOGLE-DRIVE.md) |
 
 `PORT` ni Railway o‘zi beradi.
 
@@ -43,8 +44,8 @@ Xodimlar hisobini Otabek ilovada ochadi (Boshqaruv → «Hisob: login va parol»
 ## Bilish kerak
 
 - **Laptopdagi ma’lumot ko‘chmaydi.** Railway yangi, bo‘sh baza bilan boshlanadi.
-- **Zaxira** har kuni `/data/backups` ga olinadi, lekin bu o‘sha disk. Otabek Sozlamalar → «Zaxira nusxasini
-  yuklash» bilan JSON nusxani vaqti-vaqti bilan o‘z telefoni/kompyuteriga saqlasin.
+- **Zaxira** har kuni `/data/backups` ga (o‘sha disk) va, sozlansa, shifrlangan holda Google Drive’ga
+  ([BACKUP-GOOGLE-DRIVE.md](BACKUP-GOOGLE-DRIVE.md)). Holatini Otabek Sozlamalar → «Tashqi zaxira»da ko‘radi.
 - **Narx:** servis + disk Railway tarifidan yechiladi. Disk hajmini kattalashtirish mumkin, kichraytirib bo‘lmaydi.
 - **Ko‘chish (Contabo va b.):** «Zaxira nusxasini yuklash» bilan olingan JSON yoki `/data/telefonzona.db`
   fayli yangi serverga ko‘chiriladi.

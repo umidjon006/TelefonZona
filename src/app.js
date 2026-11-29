@@ -329,7 +329,7 @@ function adminNote(){
 }
 const debtBanner=()=>SERVER_MODE?'Muddat kelganda Otabek va xodimlarga «Bugun … qarzini berishi kerak» eslatmasi chiqadi. Telefonga alohida xabar (push) hali yo‘q.':'Muddat kelganda platformada eslatma ko‘rinadi. Telefon xabarlari va qurilmalararo sinxronlash server bosqichida ulanadi.';
 function dataPanel(){
-  if(SERVER_MODE)return `<section class="panel settings-panel"><h2>Server va hisob</h2><p>Ma’lumotlar serverda saqlanadi va barcha qurilmalarda bir xil ko‘rinadi. Kirgan shaxs: <b>${esc(name(user))}</b>. Har bir amal serverda ruxsat bo‘yicha tekshiriladi.</p><div class="settings-actions">${button('Parolni almashtirish','change-password','shield','secondary full')}${button('Claude ulanishlari','connectors','shield','secondary full')}${boss()?button('Hisoblar: login va parol','account-settings','users','secondary full','data-id="aziz"')+button('Kirish tarixi','security-events','shield','secondary full'):''}${button('Hamma qurilmalardan chiqish','logout-all','logout','secondary full')}${button('Chiqish','logout','logout','secondary full')}${boss()?button('Zaxira nusxasini yuklash','backup','download','secondary full'):''}</div>${boss()?'<p class="form-help">Server har kuni o‘zi ham zaxira nusxa oladi. Tiklash serverda qo‘lda bajariladi.</p>':''}</section>`;
+  if(SERVER_MODE)return `<section class="panel settings-panel"><h2>Server va hisob</h2><p>Ma’lumotlar serverda saqlanadi va barcha qurilmalarda bir xil ko‘rinadi. Kirgan shaxs: <b>${esc(name(user))}</b>. Har bir amal serverda ruxsat bo‘yicha tekshiriladi.</p><div class="settings-actions">${button('Parolni almashtirish','change-password','shield','secondary full')}${button('Claude ulanishlari','connectors','shield','secondary full')}${boss()?button('Hisoblar: login va parol','account-settings','users','secondary full','data-id="aziz"')+button('Kirish tarixi','security-events','shield','secondary full')+button('Tashqi zaxira (Google Drive)','offsite-status','download','secondary full'):''}${button('Hamma qurilmalardan chiqish','logout-all','logout','secondary full')}${button('Chiqish','logout','logout','secondary full')}${boss()?button('Zaxira nusxasini yuklash','backup','download','secondary full'):''}</div>${boss()?'<p class="form-help">Server har kuni o‘zi ham zaxira nusxa oladi. Tiklash serverda qo‘lda bajariladi.</p>':''}</section>`;
   return `<section class="panel settings-panel"><h2>Mahalliy frontend</h2><p>Yozuvlar shu brauzer xotirasida saqlanadi. Sayt bir marta ochilgach, keshlangan interfeys internet uzilganda ham ishlaydi. ${state.operations.length} ta yangi amalga noyob ID berilgan.</p><div class="info-banner compact-info">${icon('shield')}<span>Bu rejimda server, haqiqiy kirish himoyasi, ikki qurilma orasidagi sinxronlash va telefon bildirishnomalari ulanmagan. Demo rolini almashtirish himoyalangan login emas.</span></div>${boss()?`<div class="settings-actions">${button('Zaxira nusxasini yuklash','backup','download','secondary full')}${button('Zaxiradan tiklash','restore-backup','return','secondary full')}<input id="backup-file" type="file" accept=".json,application/json" hidden>${recoverySaved()?button('Tiklashdan oldingi nusxani yuklash','recovery-backup','download','secondary full'):''}</div>`:''}</section>`;
 }
 function reminderActions(r){
@@ -425,6 +425,15 @@ async function accountModal(person){
 }
 const EVENT_LABELS={login_ok:'Kirdi',login_failed:'Noto‘g‘ri parol',login_unknown:'Noma’lum login',login_locked:'Bloklandi (ko‘p xato)',login_blocked:'Bloklangan hisobga urinish',login_disabled:'O‘chirilgan hisobga urinish',password_changed:'Parolni almashtirdi',password_change_failed:'Parol almashtirishda xato',password_reset:'Vaqtinchalik parol berildi',password_set:'Parol o‘rnatildi',account_created:'Hisob ochildi',username_changed:'Login o‘zgardi',account_disabled:'Hisob o‘chirildi',account_enabled:'Hisob yoqildi',logout_all:'Hamma qurilmadan chiqdi'};
 const shortAgent=agent=>[/iPhone|iPad/.exec(agent)?.[0]||/Android/.exec(agent)?.[0]||/Windows/.exec(agent)?.[0]||/Macintosh/.exec(agent)?.[0]||/Linux/.exec(agent)?.[0],/Edg\//.test(agent)?'Edge':/Firefox/.test(agent)?'Firefox':/Chrome/.test(agent)?'Chrome':/Safari/.test(agent)?'Safari':''].filter(Boolean).join(' · ');
+// Otabek checks that the daily encrypted copy reaches Google Drive, and can send one now.
+async function offsiteModal(known=null){
+  bossGuard();
+  const s=known||await api.backupStatus();
+  const body=!s.configured
+    ?`<div class="exception-note">Tashqi zaxira hali sozlanmagan.${s.problems?.length?'<br>'+s.problems.map(esc).join('<br>'):''}</div><p class="group-entry-help">Sozlash: docs/BACKUP-GOOGLE-DRIVE.md (Google Apps Script va Railway o‘zgaruvchilari). Hozircha «Zaxira nusxasini yuklash» bilan nusxani qo‘lda saqlang.</p>`
+    :`<div class="balance-list"><div><span>Oxirgi muvaffaqiyatli yuborish</span><b>${s.lastSuccessAt?dateLabel(s.lastSuccessAt):'hali yo‘q'}</b></div><div><span>Fayl</span><b>${esc(s.lastFile||'—')}</b></div><div><span>Har necha soatda</span><b>${s.everyHours}</b></div></div>${s.lastError?`<div class="exception-note">Oxirgi urinish xato: ${esc(s.lastError)}</div>`:''}<p class="group-entry-help">Nusxa shifrlangan holda Google Drive’dagi «TelefonZona zaxira» papkasiga boradi; oxirgi 30 tasi saqlanadi. Shifr kalitini qog‘ozda saqlang: usiz zaxirani ochib bo‘lmaydi.</p>`;
+  openModal('Tashqi zaxira',body+`<div class="modal-actions">${s.configured?button('Hozir yuborish','offsite-run','download','secondary'):''}${button('Yopish','close-modal','check','primary')}</div>`);
+}
 async function securityModal(){
   bossGuard();
   const {events}=await api.securityEvents();
@@ -721,6 +730,8 @@ document.addEventListener('click',event=>{
     case 'account-settings':later(accountModal(id));break;
     case 'generate-password':{const input=document.querySelector('#account-form [name="password"]');if(input){input.value=tempPassword();input.focus();input.select();}break;}
     case 'security-events':later(securityModal());break;
+    case 'offsite-status':later(offsiteModal());break;
+    case 'offsite-run':el.disabled=true;later(api.backupNow().then(status=>offsiteModal(status)));break;
     case 'logout-all':later(api.logoutAll().then(()=>{clearSession();return showLogin('Hamma qurilmalardan chiqildi.');}));break;
     case 'change-password':passwordModal();break;
     case 'connectors':later(connectorsModal());break;

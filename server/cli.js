@@ -4,6 +4,10 @@ import {openDatabase} from './db.js';
 import {Auth,AuthError} from './auth.js';
 import {backupNow,pruneBackups} from './backup.js';
 import {DEFAULT_PEOPLE} from '../src/access.js';
+import {readFileSync,writeFileSync} from 'node:fs';
+import {decryptBackup,FORMAT} from './offsite.js';
+import {readBackup} from '../src/backup.js';
+import {Store} from './store.js';
 
 async function readSecret(question){
   if(!process.stdin.isTTY){
@@ -39,9 +43,11 @@ const usage=`Buyruqlar:
   account <id> <login>   login nomini o‘zgartirish
   people        xodimlar, loginlari va holati
   backup        bazaning zaxira nusxasini yaratish
-  check         baza butunligini tekshirish`;
+  check         baza butunligini tekshirish
+  decrypt <fayl> [--out <fayl>]   Drive’dagi shifrlangan zaxirani ochish (kalit yashirin so‘raladi)
+  restore <fayl>  zaxiradan (shifrlangan yoki oddiy JSON) tiklash; joriy baza avval saqlanadi`;
 
-if(!['passwd','account','people','backup','check'].includes(command)){console.log(usage);process.exit(command?1:0);}
+if(!['passwd','account','people','backup','check','decrypt','restore'].includes(command)){console.log(usage);process.exit(command?1:0);}
 const db=openDatabase(config.dbFile);
 try{
   const auth=new Auth(db,{sessionDays:config.sessionDays});
@@ -68,6 +74,22 @@ try{
     const file=backupNow(db,config.backupDir);
     pruneBackups(config.backupDir,config.backupKeep);
     console.log('Zaxira nusxa: '+file);
+  }else if(command==='decrypt'||command==='restore'){
+    if(!argument){console.log(usage);process.exit(1);}
+    const text=readFileSync(argument,'utf8');
+    // Encrypted Drive copies need the key; a plain JSON export (Sozlamalar → Zaxira nusxasini yuklash) does not.
+    const json=text.includes(FORMAT)?await decryptBackup(text,await readSecret('Shifr kaliti (TZ_OFFSITE_KEY): ')):text;
+    if(command==='decrypt'){
+      const out=flag('--out');
+      if(typeof out==='string'){writeFileSync(out,json,{mode:0o600});console.log('Ochildi: '+out+' (shifrlanmagan: ishingiz tugagach o‘chiring).');}
+      else process.stdout.write(json);
+    }else{
+      const state=readBackup(json);
+      new Store(db);
+      const saved=backupNow(db,config.backupDir);
+      db.prepare('UPDATE app_state SET version=version+1,json=?,updated_at=? WHERE id=1').run(JSON.stringify(state),new Date().toISOString());
+      console.log(`Tiklandi: ${state.products.length} mahsulot, ${state.sales.length} chek. Oldingi baza nusxasi: ${saved}`);
+    }
   }else if(command==='check'){
     const rows=db.prepare('PRAGMA integrity_check').all();
     const ok=rows.length===1&&Object.values(rows[0])[0]==='ok';

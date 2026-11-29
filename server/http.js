@@ -51,7 +51,8 @@ async function pageSecurity(staticDir){
   }catch{return "default-src 'self'";}
 }
 
-export async function createApp({store,auth,config,log=()=>{},oauth=new OAuth(store.db,auth)}){
+export async function createApp({store,auth,config,log=()=>{},oauth=new OAuth(store.db,auth),offsite=null}){
+  let lastManualOffsite=0;
   const csp=await pageSecurity(config.staticDir);
 
   const baseHeaders=extra=>({
@@ -185,6 +186,17 @@ export async function createApp({store,auth,config,log=()=>{},oauth=new OAuth(st
       if(!isAdmin(actor))throw new HttpError('Bu amal faqat Otabek uchun.',403);
       await saveAccount(actor,await readJson(req),req);
       return send(res,200,{ok:true});
+    }
+    if(route==='GET /api/backup/status'){
+      if(!isAdmin(actor))throw new HttpError('Bu amal faqat Otabek uchun.',403);
+      return send(res,200,offsite?offsite.status():{configured:false,problems:[]});
+    }
+    if(route==='POST /api/backup/offsite'){
+      if(!isAdmin(actor))throw new HttpError('Bu amal faqat Otabek uchun.',403);
+      if(!offsite?.config.enabled)throw new HttpError('Tashqi zaxira sozlanmagan (docs/BACKUP-GOOGLE-DRIVE.md).',409);
+      if(Date.now()-lastManualOffsite<120000)throw new HttpError('Hozirgina yuborildi. 2 daqiqadan keyin qayta urinib ko‘ring.',429);
+      lastManualOffsite=Date.now();
+      return send(res,200,await offsite.runOnce());
     }
     if(route==='GET /api/security/events'){
       if(!isAdmin(actor))throw new HttpError('Bu amal faqat Otabek uchun.',403);
