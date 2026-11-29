@@ -26,13 +26,13 @@ export class Client{
   command(command,args={},opId){return this.post('/api/commands',{command,args,opId:opId||`op-${command.replace(/\W/g,'-')}-${++this.opCounter}-${Math.random().toString(36).slice(2,10)}`});}
 }
 
-export async function boot({passwords=true,staticDir=ROOT,secureCookies=false}={}){
+export async function boot({passwords=true,staticDir=ROOT,secureCookies=false,trustProxy=false}={}){
   const db=openDatabase(':memory:');
   const warnings=[];
   const store=new Store(db,{onWarning:message=>warnings.push(message)});
   const auth=new Auth(db);
   if(passwords)for(const [id,password] of Object.entries(PASSWORDS))await auth.setPassword(id,password);
-  const config={staticDir,allowedOrigins:[],trustProxy:false,secureCookies};
+  const config={staticDir,allowedOrigins:[],trustProxy,secureCookies};
   const server=await createApp({store,auth,config,log:()=>{}});
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
   const base=`http://127.0.0.1:${server.address().port}`;

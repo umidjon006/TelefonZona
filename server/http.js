@@ -67,7 +67,11 @@ export async function createApp({store,auth,config,log=()=>{},oauth=new OAuth(st
     res.end(json);
   };
   const clientIp=req=>{
-    if(config.trustProxy){const forwarded=String(req.headers['x-forwarded-for']||'').split(',')[0].trim();if(forwarded)return forwarded;}
+    // Behind a trusted proxy (Railway puts the client's address in X-Real-IP).
+    if(config.trustProxy){
+      const real=String(req.headers['x-real-ip']||'').trim();if(real)return real.slice(0,64);
+      const forwarded=String(req.headers['x-forwarded-for']||'').split(',')[0].trim();if(forwarded)return forwarded.slice(0,64);
+    }
     return req.socket.remoteAddress||'';
   };
   const secure=req=>config.secureCookies||(config.trustProxy&&req.headers['x-forwarded-proto']==='https');

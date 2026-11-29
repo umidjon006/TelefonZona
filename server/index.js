@@ -5,6 +5,7 @@ import {Auth} from './auth.js';
 import {createApp} from './http.js';
 import {backupNow,pruneBackups} from './backup.js';
 import {DEFAULT_PEOPLE} from '../src/access.js';
+import {bootstrapAdmin} from './bootstrap.js';
 
 const config=loadConfig();
 const log=message=>console.error(`[${new Date().toISOString()}] ${message}`);
@@ -13,6 +14,7 @@ const store=new Store(db,{onWarning:log});
 const auth=new Auth(db,{sessionDays:config.sessionDays});
 const server=await createApp({store,auth,config,log});
 
+try{await bootstrapAdmin(auth,process.env,log);}catch(error){log('Boshliq hisobini yaratib bo‘lmadi: '+error.message);}
 const missing=DEFAULT_PEOPLE.filter(p=>!auth.hasAccount(p.id));
 function runBackup(){
   try{

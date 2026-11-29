@@ -157,3 +157,36 @@ test('the command-line tool opens an account with a temporary password read from
     assert.equal(login.mustChange,true);db.close();
   }finally{rmSync(dir,{recursive:true,force:true});}
 });
+
+test('a fresh hosted server creates Otabek’s first account from a one-time variable, as a temporary password, and never overwrites it',async()=>{
+  const {openDatabase}=await import('../server/db.js'),{Auth}=await import('../server/auth.js'),{bootstrapAdmin}=await import('../server/bootstrap.js');
+  const db=openDatabase(':memory:'),auth=new Auth(db),logs=[],log=m=>logs.push(m);
+  try{
+    assert.equal(await bootstrapAdmin(auth,{},log),'skipped');
+    assert.equal(auth.hasAccount('aziz'),false,'no variable, no account');
+    assert.equal(await bootstrapAdmin(auth,{TZ_BOOTSTRAP_PASSWORD:'Boshlanish-1'},log),'created');
+    const first=await auth.login('otabek','Boshlanish-1');
+    assert.equal(first.mustChange,true,'the bootstrap password is temporary');
+    await auth.changePassword('aziz','','Ozimning-kuchli-parolim');
+    assert.equal(await bootstrapAdmin(auth,{TZ_BOOTSTRAP_PASSWORD:'Boshqa-parol-2',TZ_BOOTSTRAP_LOGIN:'boshqa'},log),'exists');
+    assert.equal((await auth.login('otabek','Ozimning-kuchli-parolim')).mustChange,false,'an existing account is never reset');
+    await assert.rejects(auth.login('boshqa','Boshqa-parol-2'));
+    assert.equal(logs.join(' ').includes('Boshlanish-1')||logs.join(' ').includes('Boshqa-parol-2'),false,'passwords never reach the log');
+    assert.match(logs.join(' '),/o‘chirib qo‘ying/);
+    const custom=new Auth(openDatabase(':memory:'));
+    await bootstrapAdmin(custom,{TZ_BOOTSTRAP_PASSWORD:'Boshlanish-1',TZ_BOOTSTRAP_LOGIN:'Rahbar'},()=>{});
+    assert.equal((await custom.login('rahbar','Boshlanish-1')).personId,'aziz');
+    await assert.rejects(bootstrapAdmin(new Auth(openDatabase(':memory:')),{TZ_BOOTSTRAP_PASSWORD:'kalta'},()=>{}),/8 dan/);
+  }finally{db.close();}
+});
+
+test('behind a trusted proxy the client address comes from X-Real-IP; without trust the header is ignored',async()=>{
+  for(const trustProxy of [true,false]){
+    const ctx=await boot({trustProxy});
+    try{
+      await fetch(ctx.base+'/api/login',{method:'POST',headers:{'content-type':'application/json','x-tz-client':'web','x-real-ip':'203.0.113.7','x-forwarded-for':'198.51.100.1'},body:JSON.stringify({username:'aziz',password:'xato-parol-1'})});
+      const ip=ctx.db.prepare("SELECT ip FROM auth_events WHERE event='login_failed'").get().ip;
+      if(trustProxy)assert.equal(ip,'203.0.113.7');else assert.notEqual(ip,'203.0.113.7');
+    }finally{await ctx.close();}
+  }
+});
