@@ -6,7 +6,8 @@ import {isAdmin,people} from '../src/access.js';
 import {catalog} from '../src/admin.js';
 import {businessReport,accountBalances,staffPayable,reportWindow,inWindow,localDate,AUDIENCES} from '../src/business.js';
 import {inventoryValue,stock,isLowStock,saleTotal,saleProfit,CASH_ACCOUNT} from '../src/model.js';
-import {matchesProduct} from '../src/catalog.js';
+import {matchesProduct,normalizeSearch} from '../src/catalog.js';
+import {PHONE_MODELS} from '../src/phone-models.js';
 import {remindersFor} from '../src/reminders.js';
 import {entriesByWorker,intakeRemaining} from '../src/intake.js';
 import {ToolError,asNumber,asEnum,asText,asBool,label,context,adminOnly} from './mcp-shared.js';
@@ -109,6 +110,20 @@ const TOOLS=[
         owners:people(ctx.state).map(p=>({id:p.id,name:p.name})),payment_types:['Naqd','Karta','O‘tkazma'],
         expense_categories:['Boshqa','Transport','Elektr','Internet','Soliq','Maosh','Ta’mirlash'],
       };
+    },
+  },
+  {
+    name:'list_phone_models',title:'Phone models',
+    description:'The shop\'s ready list of phone model names (Samsung S10 to S26 Ultra, other brands from 2020). Use these exact spellings for the model of new phone cases and glasses so the same model always lands in the same group. Short forms such as S23U or 15PM are understood. A model missing here may still be typed as the person says it.',
+    inputSchema:{type:'object',properties:{
+      brand:{type:'string',enum:Object.keys(PHONE_MODELS),description:'Brand id; omit for all brands'},
+      query:{type:'string',description:'Part of a model name, e.g. "S23", "Note 13", "15 Pro"'},
+    },additionalProperties:false},
+    run(ctx,args){
+      const brand=asEnum(args.brand,'brand',Object.keys(PHONE_MODELS),null),query=normalizeSearch(asText(args.query,'query'));
+      const brands=brand?[brand]:Object.keys(PHONE_MODELS);
+      const models=brands.flatMap(id=>PHONE_MODELS[id].filter(m=>!query||normalizeSearch(m).includes(query)).map(model=>({brand:id,model})));
+      return {count:models.length,models:models.slice(0,200),...(models.length>200?{note:'200 tadan ko‘p: brand yoki query bilan toraytiring.'}:{})};
     },
   },
   {

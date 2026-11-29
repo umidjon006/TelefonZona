@@ -24,6 +24,7 @@ huquqlaridan oshmaydi: Boybek ulasa, Claude ham faqat Boybek ekranida mumkin bo�
 | `get_shop_summary` | Otabek: butun do‘kon; xodim: faqat o‘zi | Savdo, foyda, xarajat, ijara, kassa, qarz, ombor qiymati (Otabek); o‘z cheklari (xodim) |
 | `search_products` | hamma | Mahsulot guruhlari, qoldiq, narx oralig‘i; qisqa nomlar (S23U). Tannarx faqat kirim ruxsati borlarga |
 | `get_catalog_options` | hamma | Brend, kategoriya, material, sifat, egalarning aniq id va nomlari |
+| `list_phone_models` | hamma | Tayyor telefon modellari ro‘yxati (Samsung S10–S26 Ultra, boshqa brendlar 2020+): g‘ilof modeli aynan shu yozilishda kiritiladi |
 | `list_debts` | qarz ruxsati borlar | Ochiq qarzlar (`debt_id` bilan), telefon, muddat |
 | `get_reminders` | hamma | Bugungi qarz eslatmalari, kirim topshiriqlari |
 | `list_sales` | Otabek: hammasi + foyda; xodim: o‘ziniki | Cheklar |
