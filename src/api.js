@@ -2,7 +2,7 @@
 // was served by that server (it adds <meta name="telefonzona-server">). On static
 // hosting the app keeps working locally exactly as before.
 export class ApiError extends Error{
-  constructor(message,status=0){super(message);this.status=status;}
+  constructor(message,status=0,code=undefined){super(message);this.status=status;this.code=code;}
 }
 
 export const isServerPage=()=>typeof document!=='undefined'&&!!document.querySelector('meta[name="telefonzona-server"]');
@@ -24,13 +24,12 @@ async function request(method,path,body,{text=false}={}){
   if(text&&response.ok)return response.text();
   let json=null;
   try{json=await response.json();}catch{}
-  if(!response.ok)throw new ApiError(json?.error||`Server xatosi (${response.status}).`,response.status);
+  if(!response.ok)throw new ApiError(json?.error||`Server xatosi (${response.status}).`,response.status,json?.code);
   return json;
 }
 
 export const api={
-  people:()=>request('GET','/api/people'),
-  login:(person,password)=>request('POST','/api/login',{person,password}),
+  login:(username,password)=>request('POST','/api/login',{username,password}),
   logout:()=>request('POST','/api/logout',{}),
   me:()=>request('GET','/api/me'),
   // Without `since` the full snapshot is returned; with it, {unchanged:true} if nothing changed.
@@ -38,7 +37,10 @@ export const api={
   command:(command,args,opId)=>request('POST','/api/commands',{command,args,opId}),
   receipt:id=>request('GET','/api/receipts/'+encodeURIComponent(id)),
   changePassword:(current,next)=>request('POST','/api/password',{current,next}),
-  resetPassword:(person,password)=>request('POST','/api/admin/password',{person,password}),
+  accounts:()=>request('GET','/api/accounts'),
+  saveAccount:body=>request('POST','/api/accounts/save',body),
+  securityEvents:()=>request('GET','/api/security/events'),
+  logoutAll:()=>request('POST','/api/logout-all',{}),
   connectors:()=>request('GET','/api/connectors'),
   revokeConnector:id=>request('POST','/api/connectors/revoke',{id}),
   exportBackup:()=>request('GET','/api/export',undefined,{text:true}),

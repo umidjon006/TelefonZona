@@ -68,6 +68,17 @@ CREATE TABLE IF NOT EXISTS mcp_proposals(
   committed_at INTEGER
 );
 CREATE INDEX IF NOT EXISTS oauth_tokens_person ON oauth_tokens(person_id);
+-- Who tried to sign in, from where, and account changes: Otabek can review it.
+CREATE TABLE IF NOT EXISTS auth_events(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  at INTEGER NOT NULL,
+  person_id TEXT,
+  username TEXT,
+  event TEXT NOT NULL,
+  ip TEXT NOT NULL DEFAULT '',
+  agent TEXT NOT NULL DEFAULT '',
+  detail TEXT NOT NULL DEFAULT ''
+);
 -- Idempotency: a retried command (bad network, double tap) is answered, never applied twice.
 CREATE TABLE IF NOT EXISTS operations(
   op_id TEXT PRIMARY KEY,
@@ -100,9 +111,15 @@ function addMissingColumns(db){
     ['oauth_codes','scope',"TEXT NOT NULL DEFAULT 'mcp:read'"],
     ['oauth_tokens','scope',"TEXT NOT NULL DEFAULT 'mcp:read'"],
     ['oauth_tokens','created_at','INTEGER NOT NULL DEFAULT 0'],
+    ['accounts','username','TEXT'],
+    ['accounts','must_change','INTEGER NOT NULL DEFAULT 0'],
+    ['accounts','disabled','INTEGER NOT NULL DEFAULT 0'],
+    ['accounts','last_login','INTEGER'],
   ]){
     if(!db.prepare(`PRAGMA table_info(${table})`).all().some(c=>c.name===column))db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${ddl}`);
   }
+  // A login name belongs to exactly one account.
+  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS accounts_username ON accounts(username) WHERE username IS NOT NULL');
 }
 
 // Runs fn inside one write transaction; any thrown error rolls everything back.

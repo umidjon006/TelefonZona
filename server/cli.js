@@ -29,20 +29,31 @@ async function readSecret(question){
   });
 }
 
-const [,,command,argument]=process.argv;
+const [,,command,argument,...flags]=process.argv;
+const flag=name=>{const i=flags.indexOf(name);return i<0?undefined:(flags[i+1]??true);};
 const config=loadConfig();
 const usage=`Buyruqlar:
-  passwd <id>   xodim parolini o‘rnatish yoki almashtirish (id: ${DEFAULT_PEOPLE.map(p=>p.id).join(', ')})
-  people        xodimlar va parol holati
+  passwd <id> [--temp] [--login <nom>]
+                xodim hisobini ochish yoki parolini almashtirish (id: ${DEFAULT_PEOPLE.map(p=>p.id).join(', ')}).
+                --temp: parol vaqtinchalik, xodim birinchi kirishda o‘zinikini tanlaydi (tavsiya etiladi)
+  account <id> <login>   login nomini o‘zgartirish
+  people        xodimlar, loginlari va holati
   backup        bazaning zaxira nusxasini yaratish
   check         baza butunligini tekshirish`;
 
-if(!['passwd','people','backup','check'].includes(command)){console.log(usage);process.exit(command?1:0);}
+if(!['passwd','account','people','backup','check'].includes(command)){console.log(usage);process.exit(command?1:0);}
 const db=openDatabase(config.dbFile);
 try{
   const auth=new Auth(db,{sessionDays:config.sessionDays});
   if(command==='people'){
-    for(const p of DEFAULT_PEOPLE)console.log(`${p.id.padEnd(8)} ${p.name.padEnd(10)} ${auth.hasAccount(p.id)?'parol bor':'parol YO‘Q'}`);
+    for(const a of auth.accounts()){
+      const p=DEFAULT_PEOPLE.find(x=>x.id===a.personId);
+      console.log(`${p.id.padEnd(8)} ${p.name.padEnd(10)} login: ${String(a.username||'—').padEnd(14)} ${a.hasPassword?(a.disabled?'O‘CHIRILGAN':a.mustChange?'vaqtinchalik parol (almashtirilishi kerak)':'faol'):'hisob YO‘Q'}`);
+    }
+  }else if(command==='account'){
+    if(!DEFAULT_PEOPLE.some(p=>p.id===argument)||!flags[0]){console.log(usage);process.exit(1);}
+    auth.setUsername(argument,flags[0],{by:'cli'});
+    console.log(`${argument} logini: ${flags[0].toLowerCase()}`);
   }else if(command==='passwd'){
     if(!DEFAULT_PEOPLE.some(p=>p.id===argument)){console.log(usage);process.exit(1);}
     const first=await readSecret('Yangi parol: ');
@@ -50,8 +61,9 @@ try{
       const again=await readSecret('Parolni takrorlang: ');
       if(first!==again){console.error('Parollar mos kelmadi.');process.exit(1);}
     }
-    await auth.setPassword(argument,first);
-    console.log(`${argument} uchun parol o‘rnatildi. U barcha qurilmalardan chiqarildi.`);
+    const temporary=flags.includes('--temp'),login=flag('--login');
+    const {username}=await auth.setPassword(argument,first,{temporary,username:typeof login==='string'?login:undefined,by:'cli'});
+    console.log(`${argument} hisobi tayyor. Login: ${username}.${temporary?' Parol vaqtinchalik: birinchi kirishda almashtiriladi.':''} Barcha qurilmalardan chiqarildi.`);
   }else if(command==='backup'){
     const file=backupNow(db,config.backupDir);
     pruneBackups(config.backupDir,config.backupKeep);

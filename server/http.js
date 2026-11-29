@@ -14,7 +14,7 @@ import {isFrontendPath,CONTENT_TYPES} from '../scripts/frontend-files.mjs';
 const COOKIE='tz_session';
 const MAX_BODY=1024*1024;
 
-class HttpError extends Error{constructor(message,status){super(message);this.status=status;}}
+class HttpError extends Error{constructor(message,status,code){super(message);this.status=status;this.code=code;}}
 
 function parseCookies(header=''){
   const out={};
@@ -56,7 +56,10 @@ export async function createApp({store,auth,config,log=()=>{},oauth=new OAuth(st
 
   const baseHeaders=extra=>({
     'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','X-Frame-Options':'DENY',
-    'Cross-Origin-Opener-Policy':'same-origin',...extra,
+    'Cross-Origin-Opener-Policy':'same-origin',
+    // Once the site is served over HTTPS, browsers must keep using HTTPS.
+    ...(config.secureCookies?{'Strict-Transport-Security':'max-age=31536000; includeSubDomains'}:{}),
+    ...extra,
   });
   const send=(res,status,body,extra={})=>{
     const json=JSON.stringify(body);
@@ -85,7 +88,10 @@ export async function createApp({store,auth,config,log=()=>{},oauth=new OAuth(st
     const token=parseCookies(req.headers.cookie)[COOKIE];
     const actor=auth.authenticate(token);
     if(!actor)throw new HttpError('Tizimga kiring.',401);
-    return {actor,token};
+    // A switched-off account is signed out on its very next request.
+    const account=auth.account(actor);
+    if(!account||account.disabled){auth.logout(token);throw new HttpError('Tizimga kiring.',401);}
+    return {actor,token,mustChange:account.mustChange};
   }
 
   const snapshot=(actor)=>{
@@ -94,30 +100,43 @@ export async function createApp({store,auth,config,log=()=>{},oauth=new OAuth(st
   };
   const profile=(actor,state)=>{
     const person=people(state).find(p=>p.id===actor);
-    return {id:actor,name:person.name,role:person.role,admin:isAdmin(actor),permissions:Object.fromEntries(['sell','credit','priceException','inventory','products','services','stock','prices','cash','debts','returns','defects','reverse'].map(id=>[id,can(state,actor,id)]))};
+    const account=auth.account(actor);
+    return {id:actor,username:account?.username,mustChange:!!account?.mustChange,name:person.name,role:person.role,admin:isAdmin(actor),permissions:Object.fromEntries(['sell','credit','priceException','inventory','products','services','stock','prices','cash','debts','returns','defects','reverse'].map(id=>[id,can(state,actor,id)]))};
   };
+
+  // Otabek opens or changes a person's account: login name, temporary password, on/off.
+  // A temporary password has to be replaced by the person at the first sign-in.
+  async function saveAccount(actor,body,req){
+    if(!DEFAULT_PEOPLE.some(p=>p.id===body.person))throw new HttpError('Xodimni tanlang.',422);
+    const by=actor,ip=clientIp(req);
+    if(body.disabled!==undefined&&typeof body.disabled!=='boolean')throw new HttpError('Holat noto‘g‘ri.',422);
+    if(body.disabled===true&&body.person===actor)throw new HttpError('O‘zingizning hisobingizni o‘chira olmaysiz.',422);
+    if(body.password!==undefined){
+      if(body.person===actor)throw new HttpError('O‘z parolingizni «Hisob» menyusidan almashtiring.',422);
+      await auth.setPassword(body.person,body.password,{temporary:true,username:body.username,by,ip});
+    }else if(body.username!==undefined)auth.setUsername(body.person,body.username,{by,ip});
+    if(body.disabled!==undefined)auth.setDisabled(body.person,body.disabled,{by,ip});
+  }
 
   async function api(req,res,url){
     const route=`${req.method} ${url.pathname}`;
     if(route==='GET /api/health')return send(res,200,{ok:true,version:store.version()});
-    if(route==='GET /api/people'){
-      const {state}=store.read();
-      return send(res,200,{people:people(state).map(p=>({id:p.id,name:p.name,initials:p.initials}))});
-    }
     if(req.method!=='GET')assertSameSite(req);
 
     if(route==='POST /api/login'){
       const body=await readJson(req);
-      const {token,expiresAt}=await auth.login(String(body.person??''),body.password,{ip:clientIp(req),userAgent:req.headers['user-agent']});
+      const result=await auth.login(String(body.username??''),body.password,{ip:clientIp(req),userAgent:req.headers['user-agent']});
       const {state,version}=store.read();
-      return send(res,200,{ok:true,user:profile(body.person,state),version},{'Set-Cookie':sessionCookie(req,token,expiresAt-Date.now())});
+      return send(res,200,{ok:true,user:profile(result.personId,state),mustChange:result.mustChange,version},{'Set-Cookie':sessionCookie(req,result.token,result.expiresAt-Date.now())});
     }
     if(route==='POST /api/logout'){
       auth.logout(parseCookies(req.headers.cookie)[COOKIE]);
       return send(res,200,{ok:true},{'Set-Cookie':clearCookie(req)});
     }
 
-    const {actor,token}=identify(req);
+    const {actor,token,mustChange}=identify(req);
+    // A temporary password is only good for choosing a real one.
+    if(mustChange&&!['GET /api/me','POST /api/password'].includes(route))throw new HttpError('Avval vaqtinchalik parolni o‘zingizniki bilan almashtiring.',403,'password_change_required');
     if(route==='GET /api/me'){
       const {state,version}=store.read();
       return send(res,200,{user:profile(actor,state),version});
@@ -146,16 +165,33 @@ export async function createApp({store,auth,config,log=()=>{},oauth=new OAuth(st
     }
     if(route==='POST /api/password'){
       const body=await readJson(req);
-      const fresh=await auth.changePassword(actor,body.current,body.next,true);
+      const fresh=await auth.changePassword(actor,body.current,body.next,{ip:clientIp(req),agent:req.headers['user-agent']});
       return send(res,200,{ok:true},{'Set-Cookie':sessionCookie(req,fresh.token,fresh.expiresAt-Date.now())});
     }
+    if(route==='POST /api/logout-all'){
+      auth.revokeSessions(actor);auth.record('logout_all',{personId:actor,ip:clientIp(req)});
+      return send(res,200,{ok:true},{'Set-Cookie':clearCookie(req)});
+    }
+    if(route==='GET /api/accounts'){
+      if(!isAdmin(actor))throw new HttpError('Bu amal faqat Otabek uchun.',403);
+      const {state}=store.read();
+      return send(res,200,{accounts:auth.accounts().map(a=>({person:a.personId,name:people(state).find(p=>p.id===a.personId).name,username:a.username,hasPassword:a.hasPassword,mustChange:a.mustChange,disabled:a.disabled,lastLogin:a.lastLogin,devices:auth.sessionCount(a.personId)}))});
+    }
+    if(route==='POST /api/accounts/save'){
+      if(!isAdmin(actor))throw new HttpError('Bu amal faqat Otabek uchun.',403);
+      await saveAccount(actor,await readJson(req),req);
+      return send(res,200,{ok:true});
+    }
+    if(route==='GET /api/security/events'){
+      if(!isAdmin(actor))throw new HttpError('Bu amal faqat Otabek uchun.',403);
+      const {state}=store.read();
+      return send(res,200,{events:auth.events(80).map(e=>({at:e.at,person:e.person_id,personName:people(state).find(p=>p.id===e.person_id)?.name||null,username:e.username,event:e.event,ip:e.ip,agent:e.agent,detail:e.detail}))});
+    }
     if(route==='POST /api/admin/password'){
+      // Older name of "give someone a temporary password".
       if(!isAdmin(actor))throw new HttpError('Bu amal faqat Otabek uchun.',403);
       const body=await readJson(req);
-      if(!DEFAULT_PEOPLE.some(p=>p.id===body.person))throw new HttpError('Xodimni tanlang.',422);
-      await auth.setPassword(body.person,body.password);
-      // Changing his own password signed him out everywhere; keep this device.
-      if(body.person===actor){const fresh=auth.createSession(actor,req.headers['user-agent']);return send(res,200,{ok:true},{'Set-Cookie':sessionCookie(req,fresh.token,fresh.expiresAt-Date.now())});}
+      await saveAccount(actor,{person:body.person,password:body.password},req);
       return send(res,200,{ok:true});
     }
     if(route==='GET /api/connectors'){
@@ -224,7 +260,7 @@ main{width:min(440px,100%);background:var(--panel);border:1px solid var(--line);
 h1{margin:0 0 8px;font-size:24px}p{margin:8px 0;color:var(--muted)}b{color:var(--ink)}
 label.p{display:flex;gap:12px;align-items:center;padding:12px 14px;border:1px solid var(--line);border-radius:12px;margin:8px 0;cursor:pointer;min-height:52px}
 label.p:has(input:checked){border-color:var(--accent);box-shadow:0 0 0 2px var(--accent)}
-input[type=password]{width:100%;box-sizing:border-box;padding:14px;border:1px solid var(--line);border-radius:10px;background:transparent;color:var(--ink);font-size:16px;margin:6px 0 12px}
+input[type=password],input[type=text]{width:100%;box-sizing:border-box;padding:14px;border:1px solid var(--line);border-radius:10px;background:transparent;color:var(--ink);font-size:16px;margin:6px 0 12px}
 button{width:100%;min-height:50px;border-radius:12px;border:1px solid var(--accent);font:inherit;font-weight:600;cursor:pointer;margin-top:8px}
 .go{background:var(--accent);color:var(--bg)}.no{background:transparent;color:var(--ink);border-color:var(--line)}
 .err{color:var(--danger);min-height:1.4em}</style></head><body><main>${body}</main></body></html>`);
@@ -235,7 +271,7 @@ button{width:100%;min-height:50px;border-radius:12px;border:1px solid var(--acce
     const {state}=store.read();
     let host='';try{host=new URL(params.redirect_uri).host;}catch{}
     html(res,message?401:200,`<h1>TelefonZona</h1><p><b>${esc(client.name)}</b> sizning nomingizdan TelefonZona bilan ishlashni so‘rayapti. Ruxsat darajasini <b>o‘zingiz</b> tanlaysiz; u hech qachon sizning ruxsatlaringizdan oshib keta olmaydi.</p><p>Qaytish manzili: <b>${esc(host)}</b></p>
-<form method="post" action="/authorize">${authorizeFields(params)}${people(state).map(p=>`<label class="p"><input type="radio" name="person" value="${esc(p.id)}" required> <b>${esc(p.name)}</b></label>`).join('')}
+<form method="post" action="/authorize">${authorizeFields(params)}<label>Login<input type="text" name="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required></label>
 <label>Parol<input type="password" name="password" autocomplete="current-password" required></label><div class="err" role="alert">${esc(message)}</div>
 <button class="go" type="submit" name="decision" value="allow_read">Faqat o‘qish uchun ruxsat</button><p>Savol-javob: savdo, qoldiq, qarz. Hech narsa o‘zgarmaydi.</p>
 <button class="go" type="submit" name="decision" value="allow_write">O‘qish va yozish uchun ruxsat</button><p>Claude kirim, sotuv, qarz to‘lovi kabi yozuvlarni kiritishi mumkin. Har bir o‘zgarish avval aniq ko‘rsatiladi va faqat sizning tasdig‘ingizdan keyin yoziladi.</p>
@@ -278,10 +314,12 @@ button{width:100%;min-height:50px;border-radius:12px;border:1px solid var(--acce
         if(req.method==='GET'){authorizePage(res,params,client);return true;}
         if(params.decision==='deny'){redirectBack(res,params,{error:'access_denied'});return true;}
         if(!['allow','allow_read','allow_write'].includes(params.decision)){authorizePage(res,params,client,'Ruxsat darajasini tanlang.');return true;}
-        try{await auth.checkCredentials(String(params.person??''),params.password,{ip:clientIp(req)});}
+        let who;
+        try{who=await auth.checkCredentials(String(params.username??''),params.password,{ip:clientIp(req),agent:req.headers['user-agent']});}
         catch(error){if(error instanceof AuthError){authorizePage(res,params,client,error.message);return true;}throw error;}
+        if(who.mustChange){authorizePage(res,params,client,'Avval TelefonZona ilovasida vaqtinchalik parolni o‘zingizniki bilan almashtiring.');return true;}
         const scope=params.decision==='allow_write'?`${SCOPE_READ} ${SCOPE_WRITE}`:SCOPE_READ;
-        redirectBack(res,params,{code:oauth.issueCode({client,personId:params.person,redirectUri:params.redirect_uri,challenge:params.code_challenge,scope})});
+        redirectBack(res,params,{code:oauth.issueCode({client,personId:who.personId,redirectUri:params.redirect_uri,challenge:params.code_challenge,scope})});
       }catch(error){
         if(!(error instanceof OAuthError))throw error;
         // Never redirect to an address that was not validated: show the problem here instead.
@@ -324,7 +362,7 @@ button{width:100%;min-height:50px;border-radius:12px;border:1px solid var(--acce
       return await serveStatic(req,res,url);
     }catch(error){
       if(error instanceof HttpError||error instanceof AuthError||error instanceof CommandError)
-        return send(res,error.status,{ok:false,error:error.message});
+        return send(res,error.status,{ok:false,error:error.message,...(error.code?{code:error.code}:{})});
       // Business rules throw plain Error with a readable Uzbek message; anything else is a bug.
       if(error&&error.constructor===Error)return send(res,422,{ok:false,error:error.message});
       log('Kutilmagan xato: '+(error?.stack||error));

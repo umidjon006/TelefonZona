@@ -20,7 +20,7 @@ async function connect(ctx,person,password=PASSWORDS[person]){
   const params={response_type:'code',client_id:client.client_id,redirect_uri:CALLBACK,code_challenge:challenge,code_challenge_method:'S256',state:'xyz',scope:'mcp:read'};
   const page=await fetch(ctx.base+'/authorize?'+new URLSearchParams(params));
   assert.equal(page.status,200);
-  const done=await post(ctx.base+'/authorize',{...params,person,password,decision:'allow'});
+  const done=await post(ctx.base+'/authorize',{...params,username:person,password,decision:'allow'});
   assert.equal(done.status,302,'redirects back with a code');
   const back=new URL(done.headers.get('location'));
   assert.equal(back.origin+back.pathname,CALLBACK);assert.equal(back.searchParams.get('state'),'xyz');
@@ -132,7 +132,7 @@ test('wrong password gives no code; deny and unregistered addresses never reach 
   const {json:client}=await register(ctx);
   const {challenge}=pkce();
   const params={response_type:'code',client_id:client.client_id,redirect_uri:CALLBACK,code_challenge:challenge,code_challenge_method:'S256',state:'s1'};
-  const wrong=await post(ctx.base+'/authorize',{...params,person:'aziz',password:'xato-parol-1',decision:'allow'});
+  const wrong=await post(ctx.base+'/authorize',{...params,username:'aziz',password:'xato-parol-1',decision:'allow'});
   assert.equal(wrong.status,401);assert.equal(wrong.headers.get('location'),null);
   const deny=await post(ctx.base+'/authorize',{...params,decision:'deny'});
   assert.equal(deny.status,302);assert.equal(new URL(deny.headers.get('location')).searchParams.get('error'),'access_denied');
@@ -155,7 +155,7 @@ test('a code works once, only with its PKCE verifier, client and address',async(
   const {client}=first;
   const {verifier,challenge}=pkce();
   const params={response_type:'code',client_id:client.client_id,redirect_uri:CALLBACK,code_challenge:challenge,code_challenge_method:'S256'};
-  const fresh=async()=>new URL((await post(ctx.base+'/authorize',{...params,person:'aziz',password:PASSWORDS.aziz,decision:'allow'})).headers.get('location')).searchParams.get('code');
+  const fresh=async()=>new URL((await post(ctx.base+'/authorize',{...params,username:'aziz',password:PASSWORDS.aziz,decision:'allow'})).headers.get('location')).searchParams.get('code');
   const wrongVerifier=await post(ctx.base+'/token',{grant_type:'authorization_code',code:await fresh(),client_id:client.client_id,redirect_uri:CALLBACK,code_verifier:pkce().verifier});
   assert.equal(wrongVerifier.status,400);
   const burnt=await fresh();

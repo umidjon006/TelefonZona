@@ -71,7 +71,7 @@ npm test
 npm run build
 npm run preview
 
-npm run server:passwd -- aziz   # parol o‘rnatish (sardor, jasur ham)
+npm run server:passwd -- aziz --temp --login otabek   # birinchi hisob; xodimlarniki ilovadan ochiladi
 npm run server                  # http://127.0.0.1:4180, API + sahifa
 ```
 

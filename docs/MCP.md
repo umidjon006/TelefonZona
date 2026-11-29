@@ -110,7 +110,7 @@ Yozuv **o‘chirilmaydi**: bekor qilingan yozuv tarixda qoladi (do‘kon hisobi 
 
 - Connector **kim ruxsat bergan bo‘lsa, o‘sha shaxs** nomidan ishlaydi; ruxsatlar (jumladan Otabek
   o‘chirgan huquqlar) har safar tekshiriladi.
-- Kirish OAuth 2.1 bilan: shaxs odatdagi **parolini** TelefonZona sahifasiga yozadi (Claude’ga berilmaydi).
+- Kirish OAuth 2.1 bilan: shaxs odatdagi **login va parolini** TelefonZona sahifasiga yozadi (Claude’ga berilmaydi). Vaqtinchalik parolda turgan yoki o‘chirilgan hisob ulana olmaydi.
   PKCE (S256) majburiy; kod 10 daqiqa va faqat bir marta ishlaydi (noto‘g‘ri urinish ham uni yoqadi);
   access token 1 soat; refresh token 30 kun va har ishlatilganda almashadi, eskisi qayta kelsa shu ulanish
   butunlay o‘chiriladi. Parol urinishiga umumiy bloklash (5 urinish, 15 daqiqa) ishlaydi.

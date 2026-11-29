@@ -10,7 +10,7 @@ export async function connectAs(ctx,person,{write=false}={}){
   const reg=await (await fetch(ctx.base+'/register',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({client_name:'Claude',redirect_uris:[CALLBACK]})})).json();
   const verifier=randomBytes(48).toString('base64url'),challenge=createHash('sha256').update(verifier).digest('base64url');
   const params={response_type:'code',client_id:reg.client_id,redirect_uri:CALLBACK,code_challenge:challenge,code_challenge_method:'S256'};
-  const done=await post(ctx.base+'/authorize',{...params,person,password:PASSWORDS[person],decision:write?'allow_write':'allow_read'});
+  const done=await post(ctx.base+'/authorize',{...params,username:person,password:PASSWORDS[person],decision:write?'allow_write':'allow_read'});
   assert.equal(done.status,302);
   const code=new URL(done.headers.get('location')).searchParams.get('code');
   const token=await post(ctx.base+'/token',{grant_type:'authorization_code',code,client_id:reg.client_id,redirect_uri:CALLBACK,code_verifier:verifier});

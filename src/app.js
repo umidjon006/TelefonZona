@@ -32,7 +32,7 @@ let user='aziz',page='dashboard',period='month',owner='all',query='',category='a
 let brand='all',series='all',quality='all',audience='all',material='all',employee='all',salesIndex=0,catalogOwner='all';
 let renderedPage=null;
 let cart=[],modal=false,online=navigator.onLine;
-let session=null,serverVersion=-1,lastReminders=[],intakeContext=null,pollTimer=null,polling=false,needsRender=false,lastFull=0,loginPeople=null;
+let session=null,serverVersion=-1,lastReminders=[],intakeContext=null,pollTimer=null,polling=false,needsRender=false,lastFull=0;
 const $=selector=>document.querySelector(selector);
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money=value=>(value===0?0:Math.round(value)).toLocaleString('fr-FR').replaceAll('\u202f',' ');
@@ -84,7 +84,13 @@ async function act(command,args={},form=null){
     throw error;
   }
 }
-const fail=error=>{if(error?.status===401)authLost();else toast(error?.message||'Xatolik yuz berdi.');};
+// Returns true when the problem was an account problem that has been dealt with (signed out, or must choose a password).
+function authProblem(error){
+  if(error?.status===401){authLost();return true;}
+  if(error?.code==='password_change_required'){stopPolling();session=null;closeModal();renderForcedChange();return true;}
+  return false;
+}
+const fail=error=>{if(!authProblem(error))toast(error?.message||'Xatolik yuz berdi.');};
 const later=promise=>promise.catch(fail);
 const currentReminders=()=>SERVER_MODE?lastReminders:remindersFor(state,user);
 const connectionLabel=()=>SERVER_MODE?(online?'Server':'Offline'):(online?'Mahalliy hisob':'Offline');
@@ -210,7 +216,7 @@ function adminPage(){
     <div class="quick-actions section-gap">${button('O‘zim sotuv kiritaman','nav','bag','primary','data-page="pos"')}${button('Kirim topshirish','new-intake','plus','secondary')}${button('Xizmat foydasini yozish','new-service','settings','secondary')}</div><section class="admin-section"><h2>Mahsulot tasniflari</h2><p>Yangi tur qo‘shilgach, u mahsulot kiritish va qidiruvda darhol chiqadi. Eski qoldiq va cheklar saqlanadi.</p>
     <div class="admin-catalog-grid">${groups.map(([kind,label,hint])=>`<section class="panel catalog-setting"><div class="panel-heading"><h3>${label}</h3><span class="count-badge">${catalog(state)[kind].length}</span></div><div class="catalog-tags">${catalog(state)[kind].map(item=>{const value=typeof item==='string'?item:item.id,label=typeof item==='string'?item:item.name;return `<div class="catalog-option-row"><b>${esc(label)}</b><div><button type="button" class="icon-btn" data-action="edit-catalog" data-kind="${kind}" data-id="${esc(value)}" aria-label="${esc(label)} tahrirlash">${icon('settings')}</button><button type="button" class="icon-btn" data-action="delete-catalog" data-kind="${kind}" data-id="${esc(value)}" aria-label="${esc(label)} o‘chirish">${icon('trash')}</button></div></div>`;}).join('')}</div><form class="catalog-option-form" data-kind="${kind}"><label>Yangi nom<input name="name" aria-label="Yangi ${label.toLocaleLowerCase()} nomi" maxlength="60" placeholder="${hint}" required></label><div class="form-error" role="alert"></div><button type="submit" class="btn secondary">${icon('plus')}Qo‘shish</button></form></section>`).join('')}</div></section>
     <section class="admin-section"><h2>Xodimlar va ruxsatlar</h2><p>Faqat yoqilgan amallar xodimda ko‘rinadi va bajariladi. Mahsulot qo‘shish yoqilsa, kirim huquqi ham yoqiladi. Umumiy hisobotlar, foyda, zaxira va boshqaruv faqat Otabekda qoladi.</p>
-    <div class="staff-permissions-grid">${people(state).filter(p=>p.id!=='aziz').map(person=>`<form class="panel staff-permissions-form" data-person="${person.id}" aria-label="${esc(person.name)} ruxsatlari"><div class="identity-card"><span class="avatar identity-avatar">${esc(person.initials)}</span><div><h3>${esc(person.name)}</h3><p>Sotuvchi · mahsulot egasi</p></div></div><label class="staff-name-field">Xodim ismi<input name="name" value="${esc(person.name)}" maxlength="60" required></label><div class="permission-list">${PERMISSIONS.map(p=>`<label class="permission-toggle"><span>${esc(p.label)}</span><input type="checkbox" name="${p.id}" ${can(state,person.id,p.id)?'checked':''} aria-label="${esc(person.name+' — '+p.label)}"><span class="toggle-track" aria-hidden="true"></span></label>`).join('')}</div>${SERVER_MODE?`<button type="button" class="btn secondary" data-action="reset-password" data-id="${person.id}">${icon('shield')}Parolni tiklash</button>`:''}<div class="locked-report">${icon('shield')}Umumiy hisobotlar: faqat Otabek</div><div class="form-error" role="alert"></div><button type="submit" class="btn primary">${icon('check')}Ruxsatlarni saqlash</button></form>`).join('')}</div></section>
+    <div class="staff-permissions-grid">${people(state).filter(p=>p.id!=='aziz').map(person=>`<form class="panel staff-permissions-form" data-person="${person.id}" aria-label="${esc(person.name)} ruxsatlari"><div class="identity-card"><span class="avatar identity-avatar">${esc(person.initials)}</span><div><h3>${esc(person.name)}</h3><p>Sotuvchi · mahsulot egasi</p></div></div><label class="staff-name-field">Xodim ismi<input name="name" value="${esc(person.name)}" maxlength="60" required></label><div class="permission-list">${PERMISSIONS.map(p=>`<label class="permission-toggle"><span>${esc(p.label)}</span><input type="checkbox" name="${p.id}" ${can(state,person.id,p.id)?'checked':''} aria-label="${esc(person.name+' — '+p.label)}"><span class="toggle-track" aria-hidden="true"></span></label>`).join('')}</div>${SERVER_MODE?`<button type="button" class="btn secondary" data-action="account-settings" data-id="${person.id}">${icon('shield')}Hisob: login va parol</button>`:''}<div class="locked-report">${icon('shield')}Umumiy hisobotlar: faqat Otabek</div><div class="form-error" role="alert"></div><button type="submit" class="btn primary">${icon('check')}Ruxsatlarni saqlash</button></form>`).join('')}</div></section>
     ${archivedProductsPanel()}${adminNote()}`;
 }
 function dashboard(){
@@ -323,7 +329,7 @@ function adminNote(){
 }
 const debtBanner=()=>SERVER_MODE?'Muddat kelganda Otabek va xodimlarga «Bugun … qarzini berishi kerak» eslatmasi chiqadi. Telefonga alohida xabar (push) hali yo‘q.':'Muddat kelganda platformada eslatma ko‘rinadi. Telefon xabarlari va qurilmalararo sinxronlash server bosqichida ulanadi.';
 function dataPanel(){
-  if(SERVER_MODE)return `<section class="panel settings-panel"><h2>Server va hisob</h2><p>Ma’lumotlar serverda saqlanadi va barcha qurilmalarda bir xil ko‘rinadi. Kirgan shaxs: <b>${esc(name(user))}</b>. Har bir amal serverda ruxsat bo‘yicha tekshiriladi.</p><div class="settings-actions">${button('Parolni almashtirish','change-password','shield','secondary full')}${button('Claude ulanishlari','connectors','shield','secondary full')}${button('Chiqish','logout','logout','secondary full')}${boss()?button('Zaxira nusxasini yuklash','backup','download','secondary full'):''}</div>${boss()?'<p class="form-help">Server har kuni o‘zi ham zaxira nusxa oladi. Tiklash serverda qo‘lda bajariladi.</p>':''}</section>`;
+  if(SERVER_MODE)return `<section class="panel settings-panel"><h2>Server va hisob</h2><p>Ma’lumotlar serverda saqlanadi va barcha qurilmalarda bir xil ko‘rinadi. Kirgan shaxs: <b>${esc(name(user))}</b>. Har bir amal serverda ruxsat bo‘yicha tekshiriladi.</p><div class="settings-actions">${button('Parolni almashtirish','change-password','shield','secondary full')}${button('Claude ulanishlari','connectors','shield','secondary full')}${boss()?button('Hisoblar: login va parol','account-settings','users','secondary full','data-id="aziz"')+button('Kirish tarixi','security-events','shield','secondary full'):''}${button('Hamma qurilmalardan chiqish','logout-all','logout','secondary full')}${button('Chiqish','logout','logout','secondary full')}${boss()?button('Zaxira nusxasini yuklash','backup','download','secondary full'):''}</div>${boss()?'<p class="form-help">Server har kuni o‘zi ham zaxira nusxa oladi. Tiklash serverda qo‘lda bajariladi.</p>':''}</section>`;
   return `<section class="panel settings-panel"><h2>Mahalliy frontend</h2><p>Yozuvlar shu brauzer xotirasida saqlanadi. Sayt bir marta ochilgach, keshlangan interfeys internet uzilganda ham ishlaydi. ${state.operations.length} ta yangi amalga noyob ID berilgan.</p><div class="info-banner compact-info">${icon('shield')}<span>Bu rejimda server, haqiqiy kirish himoyasi, ikki qurilma orasidagi sinxronlash va telefon bildirishnomalari ulanmagan. Demo rolini almashtirish himoyalangan login emas.</span></div>${boss()?`<div class="settings-actions">${button('Zaxira nusxasini yuklash','backup','download','secondary full')}${button('Zaxiradan tiklash','restore-backup','return','secondary full')}<input id="backup-file" type="file" accept=".json,application/json" hidden>${recoverySaved()?button('Tiklashdan oldingi nusxani yuklash','recovery-backup','download','secondary full'):''}</div>`:''}</section>`;
 }
 function reminderActions(r){
@@ -340,19 +346,23 @@ const rememberPerson=id=>{try{localStorage.setItem('telefonzona-last-person',id)
 const lastPerson=()=>{try{return localStorage.getItem('telefonzona-last-person')||'';}catch{return '';}};
 function renderLogin(message=''){
   document.body.dataset.page='login';document.title='Kirish — TelefonZona';
-  const remembered=lastPerson();
-  $('#app').innerHTML=`<main class="login-screen"><form id="login-form" class="login-card panel"><span class="brand-mark login-mark">t<span>•</span></span><h1>TelefonZona</h1><p>Hisobingizga kiring</p><div class="login-people" role="radiogroup" aria-label="Xodim">${(loginPeople||[]).map(p=>`<label class="login-person"><input type="radio" name="person" value="${esc(p.id)}" ${p.id===remembered?'checked':''} required><span class="avatar">${esc(p.initials)}</span><b>${esc(p.name)}</b></label>`).join('')}</div><label>Parol<input name="password" type="password" autocomplete="current-password" required></label><div class="form-error" role="alert">${esc(message)}</div><button class="btn primary full" type="submit">${icon('check')}Kirish</button></form></main>`;
+  $('#app').innerHTML=`<main class="login-screen"><form id="login-form" class="login-card panel"><span class="brand-mark login-mark">t<span>•</span></span><h1>TelefonZona</h1><p>Hisobingizga kiring</p><label>Login<input name="username" type="text" value="${esc(lastPerson())}" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="40" required></label><label>Parol<input name="password" type="password" autocomplete="current-password" maxlength="256" required></label><div class="form-error" role="alert">${esc(message)}</div><button class="btn primary full" type="submit">${icon('check')}Kirish</button></form></main>`;
+  const form=$('#login-form');(lastPerson()?form.elements.password:form.elements.username).focus();
 }
-async function showLogin(message=''){
-  try{loginPeople??=(await api.people()).people;renderLogin(message);}
-  catch(error){showConnectionProblem(error);}
+// Shown when someone signed in with a temporary password: nothing else works until they choose their own.
+function renderForcedChange(message=''){
+  document.body.dataset.page='login';document.title='Yangi parol — TelefonZona';
+  $('#app').innerHTML=`<main class="login-screen"><form id="force-password-form" class="login-card panel"><span class="brand-mark login-mark">t<span>•</span></span><h1>Yangi parol tanlang</h1><p>Siz vaqtinchalik parol bilan kirdingiz. Davom etish uchun faqat o‘zingiz biladigan parol tanlang.</p><label>Vaqtinchalik parol<input name="current" type="password" autocomplete="current-password" maxlength="256" required></label><label>Yangi parol (kamida 10 belgi)<input name="next" type="password" autocomplete="new-password" minlength="10" maxlength="128" required></label><label>Yangi parolni takrorlang<input name="again" type="password" autocomplete="new-password" minlength="10" maxlength="128" required></label><p class="form-help">Parolda login, ism yoki «telefonzona» bo‘lmasin; juda oddiy parollar (12345…, parol123) qabul qilinmaydi. Uch-to‘rt so‘zdan iborat jumla yaxshi parol bo‘ladi.</p><div class="form-error" role="alert">${esc(message)}</div><button class="btn primary full" type="submit">${icon('check')}Parolni saqlash</button><button class="btn secondary full" type="button" data-action="logout">Chiqish</button></form></main>`;
+  $('#force-password-form').elements.current.focus();
 }
+async function showLogin(message=''){renderLogin(message);}
 function showConnectionProblem(error){
   document.body.dataset.page='login';
   $('#app').innerHTML=`<main class="login-screen"><section class="login-card panel"><h1>Server bilan aloqa yo‘q</h1><p>${esc(error?.message||'Qayta urinib ko‘ring.')}</p><button class="btn primary" data-action="retry-boot">Qayta urinish</button></section></main>`;
 }
 async function startSession(){
   const me=await api.me();
+  if(me.user.mustChange){renderForcedChange();return;}
   session=me.user;user=me.user.id;owner='all';employee='all';cart=[];page='dashboard';
   serverVersion=-1;applySnapshot(await api.state());
   startPolling();render();
@@ -364,8 +374,20 @@ async function bootServer(){
 async function doLogin(form,data){
   const output=form.querySelector('.form-error'),submitButton=form.querySelector('[type="submit"]');
   output.textContent='';submitButton.disabled=true;
-  try{await api.login(data.person,data.password);rememberPerson(data.person);await startSession();}
+  try{
+    const result=await api.login(data.username,data.password);rememberPerson(String(data.username).trim().toLowerCase());
+    if(result.mustChange){renderForcedChange();return;}
+    await startSession();
+  }
   catch(error){output.textContent=error.message;form.elements.password.value='';submitButton.disabled=false;form.elements.password.focus();}
+}
+async function doForcedChange(form,data){
+  const output=form.querySelector('.form-error'),submitButton=form.querySelector('[type="submit"]');
+  output.textContent='';
+  if(data.next!==data.again){output.textContent='Yangi parollar bir xil emas.';return;}
+  submitButton.disabled=true;
+  try{await api.changePassword(data.current,data.next);await startSession();}
+  catch(error){output.textContent=error.message;submitButton.disabled=false;}
 }
 function clearSession(){stopPolling();session=null;state=prepareState(createEmptyState());serverVersion=-1;lastReminders=[];cart=[];closeModal();}
 async function logout(){
@@ -387,9 +409,26 @@ async function connectorsModal(){
   const {connectors}=await api.connectors();
   openModal('Claude ulanishlari',`<p class="group-entry-help">${boss()?'Claude orqali TelefonZona’ga ulangan barcha shaxslar.':'Sizning nomingizdan ulangan Claude’lar.'} «Yozish» ruxsati bor ulanish tovar kirimi, sotuv kabi yozuvlarni foydalanuvchi tasdig‘idan keyin kirita oladi. Uzilgan ulanish qayta kirmaguncha ishlamaydi.</p>${connectors.map(c=>`<div class="shared-row"><span><b>${esc(c.client)} · ${esc(c.personName)}</b><small>${c.scope.includes('mcp:write')?'O‘qish va yozish':'Faqat o‘qish'} · ${c.since?dateLabel(c.since):'—'}</small></span>${button('Uzish','revoke-connector','close','compact danger',`data-id="${esc(c.id)}"`)}</div>`).join('')||empty('Ulanish yo‘q','Claude’da Connectors → Add custom connector orqali ulanadi (docs/MCP.md).')}<div class="modal-actions">${button('Yopish','close-modal','check','primary')}</div>`);
 }
-function resetPasswordModal(person){
+// Otabek opens or changes a worker's account: login name, a temporary password, on/off.
+const tempPassword=()=>{const chars='abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789',bytes=crypto.getRandomValues(new Uint8Array(12));return [...bytes].map(b=>chars[b%chars.length]).join('');};
+async function accountModal(person){
   bossGuard();
-  openModal('Xodim parolini tiklash',`<form id="reset-password-form" data-person="${esc(person)}"><p class="group-entry-help">${esc(name(person))} uchun yangi parol yozing. U barcha qurilmalardan chiqarib yuboriladi va yangi parol bilan kiradi.</p><label>Yangi parol (kamida 8 belgi)<input name="next" type="password" autocomplete="new-password" minlength="8" maxlength="128" required></label>${submit('Parolni o‘rnatish')}</form>`);
+  const {accounts}=await api.accounts();
+  const a=accounts.find(x=>x.person===person);
+  if(!a)throw Error('Xodim topilmadi.');
+  const self=person===user;
+  const status=!a.hasPassword?'Hisob hali ochilmagan':a.disabled?'Hisob o‘chirilgan':a.mustChange?'Vaqtinchalik parolda: xodim hali o‘zinikini tanlamagan':'Faol';
+  openModal(`${a.name}: hisob`,`<form id="account-form" data-person="${esc(person)}"><p class="group-entry-help">${esc(status)}${a.lastLogin?` · oxirgi kirish ${dateLabel(a.lastLogin)}`:''}${a.devices?` · ${a.devices} ta qurilmada kirgan`:''}</p>
+    <label>Login<input name="username" type="text" value="${esc(a.username||'')}" placeholder="masalan: ${esc(a.name.toLowerCase())}" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="30" required></label>
+    ${self?'<p class="form-help">O‘z parolingizni «Parolni almashtirish» tugmasi bilan almashtirasiz.</p>':`<label>Vaqtinchalik parol<span class="inline-field"><input name="password" type="text" value="" autocomplete="off" spellcheck="false" placeholder="${a.hasPassword?'bo‘sh qoldirsangiz parol o‘zgarmaydi':'parol bering'}" ${a.hasPassword?'':'required'} maxlength="128"><button type="button" class="btn secondary compact" data-action="generate-password">Tasodifiy</button></span></label><p class="form-help">Vaqtinchalik parolni xodimga o‘zingiz aytasiz. U birinchi kirishda o‘zinikini tanlaydi va sizniki endi ishlamaydi. Parol berilsa xodim barcha qurilmalardan chiqariladi.</p>`}
+    ${self||!a.hasPassword?'':`<label class="check-row"><input name="active" type="checkbox" ${a.disabled?'':'checked'}> Hisob faol (o‘chirilsa xodim darhol chiqib ketadi)</label>`}${submit('Saqlash')}</form>`);
+}
+const EVENT_LABELS={login_ok:'Kirdi',login_failed:'Noto‘g‘ri parol',login_unknown:'Noma’lum login',login_locked:'Bloklandi (ko‘p xato)',login_blocked:'Bloklangan hisobga urinish',login_disabled:'O‘chirilgan hisobga urinish',password_changed:'Parolni almashtirdi',password_change_failed:'Parol almashtirishda xato',password_reset:'Vaqtinchalik parol berildi',password_set:'Parol o‘rnatildi',account_created:'Hisob ochildi',username_changed:'Login o‘zgardi',account_disabled:'Hisob o‘chirildi',account_enabled:'Hisob yoqildi',logout_all:'Hamma qurilmadan chiqdi'};
+const shortAgent=agent=>[/iPhone|iPad/.exec(agent)?.[0]||/Android/.exec(agent)?.[0]||/Windows/.exec(agent)?.[0]||/Macintosh/.exec(agent)?.[0]||/Linux/.exec(agent)?.[0],/Edg\//.test(agent)?'Edge':/Firefox/.test(agent)?'Firefox':/Chrome/.test(agent)?'Chrome':/Safari/.test(agent)?'Safari':''].filter(Boolean).join(' · ');
+async function securityModal(){
+  bossGuard();
+  const {events}=await api.securityEvents();
+  openModal('Kirish tarixi',`<p class="group-entry-help">Kim, qachon va qayerdan kirishga urindi. Noma’lum yoki ko‘p xato urinishlar sariq bilan ajratilgan. Parollar hech qachon yozilmaydi.</p><div class="table-scroll"><table><thead><tr><th>VAQT</th><th>KIM</th><th>HODISA</th><th>MANZIL</th></tr></thead><tbody>${events.map(e=>`<tr><td>${dateLabel(e.at)}</td><td><b>${esc(e.personName||e.username||'—')}</b><small>${esc(e.username||'')}</small></td><td class="${/failed|unknown|locked|blocked|disabled/.test(e.event)?'amber':''}">${esc(EVENT_LABELS[e.event]||e.event)}<small>${esc(e.detail)}</small></td><td>${esc(e.ip)}<small>${esc(shortAgent(e.agent))}</small></td></tr>`).join('')}</tbody></table>${events.length?'':empty('Hodisa yo‘q')}</div>`,true);
 }
 
 // Several devices see the same records: ask the server every few seconds whether anything changed.
@@ -405,7 +444,7 @@ async function poll(force=false){
     const snapshot=await api.state(Date.now()-lastFull>600000?undefined:serverVersion);
     if(!snapshot.unchanged&&applySnapshot(snapshot))needsRender=true;
     flushRender();
-  }catch(error){if(error.status===401)authLost();}
+  }catch(error){authProblem(error);}
   finally{polling=false;}
 }
 
@@ -679,7 +718,10 @@ document.addEventListener('click',event=>{
     case 'intake-receive-groups':caseGroupsModal({intakeId:id,lineId:el.dataset.line});break;
     case 'reassign-intake':intakeReassignModal(id);break;
     case 'cancel-intake':intakeCancelModal(id);break;
-    case 'reset-password':resetPasswordModal(id);break;
+    case 'account-settings':later(accountModal(id));break;
+    case 'generate-password':{const input=document.querySelector('#account-form [name="password"]');if(input){input.value=tempPassword();input.focus();input.select();}break;}
+    case 'security-events':later(securityModal());break;
+    case 'logout-all':later(api.logoutAll().then(()=>{clearSession();return showLogin('Hamma qurilmalardan chiqildi.');}));break;
     case 'change-password':passwordModal();break;
     case 'connectors':later(connectorsModal());break;
     case 'revoke-connector':later(api.revokeConnector(id).then(()=>connectorsModal()));break;
@@ -735,6 +777,7 @@ document.addEventListener('submit',event=>{
 async function handleSubmit(form){
   const data=Object.fromEntries(new FormData(form));
   if(form.id==='login-form'){await doLogin(form,data);return;}
+  if(form.id==='force-password-form'){await doForcedChange(form,data);return;}
   const num=key=>{if(String(data[key]??'').trim()==='')throw Error('Raqamli maydonlarni to‘ldiring.');const n=Number(data[key]);if(!Number.isSafeInteger(n)||n<0||n>1e12)throw Error('Raqamlarni tekshiring.');return n;};
   const submitButton=form.querySelector('[type="submit"]');
   // One press, one request: the button stays off until the server (or this browser) has answered.
@@ -809,15 +852,19 @@ async function handleSubmit(form){
         if(data.next!==data.again)throw Error('Yangi parollar bir xil emas.');
         await api.changePassword(data.current,data.next);closeModal();toast('Parol almashtirildi. Boshqa qurilmalardan chiqarildingiz.');return;
       }
-      case 'reset-password-form':{
-        bossGuard();await api.resetPassword(form.dataset.person,data.next);closeModal();
-        toast(name(form.dataset.person)+' uchun yangi parol o‘rnatildi. U barcha qurilmalardan chiqarildi.');return;
+      case 'account-form':{
+        bossGuard();
+        const body={person:form.dataset.person,username:String(data.username||'').trim()};
+        if(data.password&&data.password.trim())body.password=data.password;
+        if(form.elements.active)body.disabled=!form.elements.active.checked;
+        await api.saveAccount(body);closeModal();
+        toast(body.password?'Hisob saqlandi. Vaqtinchalik parolni xodimga ayting.':'Hisob saqlandi.');return;
       }
       default:return;
     }
     cart=cart.filter(r=>state.products.some(p=>p.id===r.productId&&!p.archivedAt));closeModal();render();if(receipt)receiptModal(receipt.id);toast(SERVER_MODE?'Saqlandi. Hisoblar yangilandi.':'Shu brauzerga saqlandi. Hisoblar yangilandi.');
   }catch(error){
-    if(error.status===401){authLost();return;}
+    if(authProblem(error))return;
     const output=form.querySelector('.form-error');if(output)output.textContent=error.message;else toast(error.message);
   }finally{
     delete form.dataset.busy;if(submitButton)submitButton.disabled=false;

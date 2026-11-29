@@ -252,3 +252,7 @@
 .reminder-row{padding:12px 20px}
 .entry-group{padding:8px 20px 14px}
 .via-claude{color:var(--accent,var(--green));font-weight:600}
+.inline-field{display:flex;gap:8px;align-items:stretch}
+.inline-field input{flex:1;min-width:0}
+.check-row{flex-direction:row!important;align-items:center;gap:10px!important}
+.check-row input{width:auto!important}

@@ -41,14 +41,22 @@ bitta so‘rov ketadi, javob yo‘qolsa qayta yuborish ikki marta yozmaydi (`opI
 ## Ishga tushirish (laptopda)
 
 ```sh
-npm run server:passwd -- aziz      # Otabek paroli (yashirin kiritiladi)
-npm run server:passwd -- sardor    # Boybek
-npm run server:passwd -- jasur     # Asilbek
+# Otabekning hisobi (birinchi marta): login va VAQTINCHALIK parol, yashirin kiritiladi
+npm run server:passwd -- aziz --temp --login otabek
 npm run server                     # http://127.0.0.1:4180
 ```
 
-- Standart parol yo‘q. Parol o‘rnatilmagan shaxs kira olmaydi.
-- Parol 8–128 belgi. U buyruq argumentiga yozilmaydi.
+Xodimlarning hisobini (login va vaqtinchalik parol) Otabek **ilovaning o‘zida** ochadi:
+Boshqaruv → xodim kartasidagi «Hisob: login va parol». CLI faqat birinchi hisob va yo‘qolgan holat uchun.
+
+- Standart parol yo‘q. Hisobi ochilmagan shaxs kira olmaydi.
+- Kirish **login + parol** bilan (login: 3–30 belgi, kichik/katta harf farqi yo‘q). Ismlar ro‘yxati kirishdan oldin ko‘rinmaydi.
+- **Vaqtinchalik parol** (`--temp` yoki ilovada berilgan) kamida 8 belgi, bir marta yaroqli: egasi birinchi
+  kirishda **o‘zinikini tanlashi shart**, shundan keyingina ilova ochiladi. O‘zi tanlagan parol kamida 10 belgi,
+  login/ism/«telefonzona»ni o‘z ichiga olmaydi, oddiy ketma-ketliklar (12345…, parol123) qabul qilinmaydi.
+- Parol buyruq argumentiga yozilmaydi; yashirin kiritiladi yoki stdin orqali beriladi.
+- Parolni suhbatda, xabarda yoki faylda yubormang. Bunday bo‘lib qolgan bo‘lsa, parol vaqtinchalik qilib
+  berilgan va birinchi kirishda almashtiriladi.
 - Telefondan shu Wi-Fi orqali sinash: `HOST=0.0.0.0 npm run server`. HTTPS bo‘lmasa
   bu faqat uy/do‘kon tarmog‘ida, vaqtincha.
 - Server sahifaning o‘zini ham beradi (`TZ_STATIC=dist` bo‘lsa `dist/` dan).
@@ -75,8 +83,16 @@ Foydali buyruqlar: `npm run server:people` (kimda parol bor), `npm run server:ba
 ## Xavfsizlik
 
 - Parollar `scrypt` bilan (tuz bilan) saqlanadi. 5 ta xato urinishdan keyin shu
-  shaxs 15 daqiqaga bloklanadi; IP bo‘yicha ham chegara bor. Noma’lum shaxs va parolsiz
-  hisob bir xil vaqt va bir xil xato oladi.
+  hisob 15 daqiqaga bloklanadi; IP bo‘yicha ham chegara bor. Noma’lum login, noto‘g‘ri parol,
+  parolsiz va o‘chirilgan hisob bir xil vaqt va bir xil xato oladi (login topib bo‘lmaydi).
+- **Kirish tarixi:** har kirish, xato urinish, bloklanish, parol almashtirish va hisob o‘zgarishi yoziladi
+  (parol hech qachon yozilmaydi); Otabek Sozlamalar → «Kirish tarixi»da ko‘radi (oxirgi 2000 ta saqlanadi).
+- **Hisobni o‘chirish:** Otabek xodim hisobini o‘chirsa, u keyingi so‘rovdayoq tizimdan chiqadi, Claude
+  ulanishlari ham uziladi; Otabek o‘zini o‘chira olmaydi.
+- **Hamma qurilmalardan chiqish** tugmasi (Sozlamalar) shaxsning barcha qurilmalarini yopadi.
+- Vaqtinchalik parolda turgan hisob faqat parol almashtirishga ruxsat oladi: qolgan hamma so‘rov va Claude
+  ulanishi rad etiladi.
+- HTTPS rejimida (`TZ_COOKIE_SECURE=1`) cookie `Secure` va `Strict-Transport-Security` yuboriladi.
 - Sessiya: tasodifiy 256 bit token, bazada faqat hash. Cookie `HttpOnly`,
   `SameSite=Strict` (HTTPS bo‘lsa `Secure`). 30 kun, har soat uzayadi, har shaxsga 10 qurilma.
 - Parol almashtirilsa yoki Otabek tiklasa, boshqa qurilmalar chiqib ketadi.
@@ -96,14 +112,16 @@ Hammasi `application/json`. Kirishdan tashqari barcha yo‘llar sessiya cookie t
 | Yo‘l | Vazifasi |
 | --- | --- |
 | `GET /api/health` | Server tirikligi, hisob versiyasi |
-| `GET /api/people` | Kirish ekrani uchun ismlar (faqat ism) |
+| `POST /api/logout-all` | Shaxsning hamma qurilmalaridan chiqish |
+| `GET /api/accounts`, `POST /api/accounts/save` | Otabek: hisoblar holati; login, vaqtinchalik parol, yoqish/o‘chirish |
+| `GET /api/security/events` | Otabek: kirish tarixi |
 | `POST /api/login` / `logout` | Kirish / chiqish |
 | `GET /api/me` | Kim kirgan, ruxsatlari |
 | `GET /api/state?since=V` | O‘z ko‘rinishidagi ma’lumot va eslatmalar; versiya o‘zgarmagan bo‘lsa `{unchanged:true}` |
 | `GET /api/reminders` | Eslatmalar |
 | `POST /api/commands` | `{opId, command, args}` — o‘zgartirish |
 | `POST /api/password` | O‘z parolini almashtirish |
-| `POST /api/admin/password` | Otabek: xodim parolini tiklash |
+| `POST /api/admin/password` | Eski nom: xodimga vaqtinchalik parol berish (`/api/accounts/save` bilan bir xil) |
 | `GET /api/export` | Otabek: to‘liq JSON nusxa |
 
 Buyruqlar ro‘yxati `server/commands.js`da (savdo, qarz, kassa, mahsulot, kirim,
