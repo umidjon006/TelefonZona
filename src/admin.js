@@ -1,6 +1,6 @@
-import {log,uid} from './model.js';
+import {log} from './model.js';
 import {BRANDS,QUALITY_TIERS} from './catalog.js';
-import {DEFAULT_PEOPLE,PERMISSIONS,ensureAccess,isAdmin} from './access.js';
+import {DEFAULT_PEOPLE,PERMISSIONS,ensureAccess,isAdmin,can} from './access.js';
 
 export const DEFAULT_MATERIALS=['Karbon','Silikon','Shaffof','Charm','Boshqa'];
 export const DEFAULT_CATEGORIES=['G‘iloflar','Quvvatlagichlar','Kabellar','Quloqchinlar','Himoya oynalari','Aqlli soatlar','Soat aksessuarlari','Avto aksessuarlar'];
@@ -18,16 +18,29 @@ export function prepareAdmin(state){
   }
   return state;
 }
+// The id of a new brand or quality comes from its name, so a dry run (the Claude connector
+// preview) and the real write give the same result.
+function optionId(entries,name){
+  let hash=2166136261;for(const ch of key(name)){hash^=ch.codePointAt(0);hash=Math.imul(hash,16777619)>>>0;}
+  const slug=key(name).normalize('NFKD').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,24);
+  const base='custom-'+(slug?slug+'-':'')+hash.toString(36);
+  let id=base,n=2;while(entries.some(item=>item.id===id))id=base+'-'+n++;
+  return id;
+}
 function adminOnly(actor){if(!isAdmin(actor))throw Error('Boshqaruvni faqat Otabek sozlaydi.');}
 function cleanName(name){const value=String(name||'').trim().replace(/\s+/g,' ');if(!value||value.length>60)throw Error('Nomni 1–60 belgida yozing.');return value;}
 const key=value=>value.normalize('NFKC').toLocaleLowerCase().replace(/[‘’ʻʼ']/g,'').replace(/\s+/g,' ').trim();
+// Staff with the 'catalog' permission may add brands, product types and case types (never
+// quality groups, which shape case entry). Renaming and removing stay with Otabek.
+export const STAFF_CATALOG_KINDS=['categories','materials','brands'];
 export function addCatalogOption(state,kind,input,actor){
-  adminOnly(actor);const name=cleanName(input);
   if(!['categories','materials','qualities','brands'].includes(kind))throw Error('Mahsulot turi bo‘limini tanlang.');
-  const entries=catalog(state)[kind];
-  if(entries.some(item=>key(typeof item==='string'?item:item.name)===key(name)))throw Error('Bu nom allaqachon bor.');
+  if(!isAdmin(actor)&&!(STAFF_CATALOG_KINDS.includes(kind)&&can(state,actor,'catalog')))throw Error(kind==='qualities'?'Sifat guruhini faqat Otabek qo‘shadi.':'Yangi tasnif qo‘shish uchun Otabek ruxsati kerak.');
+  const name=cleanName(input);
   prepareAdmin(state);
-  const entry=['qualities','brands'].includes(kind)?{id:'custom-'+uid(),name,...(kind==='brands'?{mark:name}:{})}:name;
+  const existing=state.settings.catalog[kind].find(item=>key(typeof item==='string'?item:item.name)===key(name));
+  if(existing)throw Error(existing.archived?'Bu nom olib tashlanganlar orasida bor: Otabek uni qayta tiklashi mumkin.':'Bu nom allaqachon bor.');
+  const entry=['qualities','brands'].includes(kind)?{id:optionId(state.settings.catalog[kind],name),name,...(kind==='brands'?{mark:name}:{})}:name;
   state.settings.catalog[kind].push(entry);
   log(state,actor,'Yangi mahsulot tasnifi qo‘shildi: '+name);return entry;
 }

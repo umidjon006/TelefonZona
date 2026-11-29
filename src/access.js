@@ -13,6 +13,7 @@ export const PERMISSIONS=[
   {id:'products',label:'Mahsulot qo‘shish va tahrirlash · tannarx kiritiladi',default:true},
   {id:'services',label:'Qo‘shimcha xizmat foydasini kiritish',default:true},
   {id:'stock',label:'Tovar kirimi · tannarx bilan',default:true},
+  {id:'catalog',label:'Yangi brend, mahsulot turi va g‘ilof turi qo‘shish',default:false},
   {id:'prices',label:'Katalog narx oralig‘ini o‘zgartirish',default:false},
   {id:'cash',label:'Izohli kirim va chiqim yozish',default:true},
   {id:'debts',label:'Qarzdorlarni ko‘rish va to‘lov olish',default:true},

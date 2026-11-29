@@ -56,7 +56,7 @@ const COMMANDS={
   'service.save':{run:(s,a,u)=>saveService(s,object(a.data),u,a.id===undefined?undefined:text(a.id,100))},
   'service.delete':{run:(s,a,u)=>deleteService(s,text(a.id,100),u,text(a.note))},
   // Boss administration
-  'catalog.add':{boss:true,run:(s,a,u)=>addCatalogOption(s,text(a.kind,30),text(a.name,100),u)},
+  'catalog.add':{run:(s,a,u)=>addCatalogOption(s,text(a.kind,30),text(a.name,100),u)},
   'catalog.change':{boss:true,run:(s,a,u)=>changeCatalogOption(s,text(a.kind,30),text(a.value,100),text(a.name,100),u)},
   'catalog.remove':{boss:true,run:(s,a,u)=>changeCatalogOption(s,text(a.kind,30),text(a.value,100),'',u,true,a.replacement===undefined?'':text(a.replacement,100))},
   'staff.permissions':{boss:true,run:(s,a,u)=>saveStaffPermissions(s,text(a.person,30),text(a.name,60),object(a.permissions),u)},

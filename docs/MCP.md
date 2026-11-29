@@ -73,7 +73,7 @@ huquqlaridan oshmaydi: Boybek ulasa, Claude ham faqat Boybek ekranida mumkin bo�
 | `prepare_rent_removal` | Oy ijarasini bekor qilish (Otabek) |
 | `prepare_closing_correction`, `prepare_closing_removal` | Kun yakunini tuzatish yoki bekor qilish (Otabek) |
 | `prepare_opening_balances` | Boshlang‘ich kassa va xodimga qarz (Otabek) |
-| `prepare_catalog_change` | Tur, g‘ilof turi, sifat, brendni qo‘shish, nomini o‘zgartirish, olib tashlash (Otabek) |
+| `prepare_catalog_change` | Tur, g‘ilof turi, sifat, brendni qo‘shish, nomini o‘zgartirish, olib tashlash (Otabek). Otabek «Yangi brend, mahsulot turi va g‘ilof turi qo‘shish» ruxsatini bergan xodim faqat brend, tur va g‘ilof turini qo‘sha oladi |
 | `prepare_staff_settings`, `prepare_shop_settings` | Xodim ismi va ruxsatlari, do‘kon va boshliq nomi (Otabek) |
 
 ### Aniqlik uchun kafolatlar (testlar bilan tekshirilgan)

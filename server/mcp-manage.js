@@ -175,13 +175,13 @@ export function buildManageTools(h){
        return plan('opening.set',{accounts:{[CASH_ACCOUNT]:exactInt(args.cash,'cash',{min:0,max:1e12})},payables:{jasur:exactInt(args.owed_to_asilbek,'owed_to_asilbek',{min:0,max:1e12}),sardor:exactInt(args.owed_to_boybek,'owed_to_boybek',{min:0,max:1e12})},note:exactText(args.note,'note',{max:300})},
          ['Bu boshlang‘ich qoldiq barcha keyingi kassa qoldiqlariga ta’sir qiladi.']);
      }},
-    {name:'prepare_catalog_change',title:'Prepare: product types, brands, materials, qualities (boss)',
-     description:'Boss only. Add, rename or remove an option of categories, materials, qualities or brands. Removing needs a replacement: products using it move to the replacement; old receipts stay.',
+    {name:'prepare_catalog_change',title:'Prepare: product types, brands, materials, qualities',
+     description:'Otabek can add, rename or remove any option. A seller whom Otabek allowed (permission catalog) can only add a brand, product type (categories) or case type (materials). Add, rename or remove an option of categories, materials, qualities or brands. Removing needs a replacement: products using it move to the replacement; old receipts stay.',
      schema:()=>obj(['kind','action'],{kind:{type:'string',enum:['categories','materials','qualities','brands']},action:{type:'string',enum:['add','rename','remove']},
        name:{type:'string',maxLength:60,description:'add: the new name'},value:{type:'string',description:'rename/remove: current value (the name for categories/materials, the id for qualities/brands, see get_catalog_options)'},new_name:{type:'string',maxLength:60,description:'rename: the new name'},replacement:{type:'string',description:'remove: value that products move to'}}),
      plan(ctx,args){
-       adminOnly(ctx);
        const kind=exactEnum(args.kind,'kind',['categories','materials','qualities','brands']),action=exactEnum(args.action,'action',['add','rename','remove']);
+       if(action!=='add')adminOnly(ctx);
        if(action==='add')return plan('catalog.add',{kind,name:exactText(args.name,'name',{max:60})});
        const value=exactText(args.value,'value',{max:100});
        if(action==='rename')return plan('catalog.change',{kind,value,name:exactText(args.new_name,'new_name',{max:60})});
