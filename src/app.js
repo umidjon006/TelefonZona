@@ -352,8 +352,8 @@ function renderLogin(message=''){
 // Shown when someone signed in with a temporary password: nothing else works until they choose their own.
 function renderForcedChange(message=''){
   document.body.dataset.page='login';document.title='Yangi parol — TelefonZona';
-  $('#app').innerHTML=`<main class="login-screen"><form id="force-password-form" class="login-card panel"><span class="brand-mark login-mark">t<span>•</span></span><h1>Yangi parol tanlang</h1><p>Siz vaqtinchalik parol bilan kirdingiz. Davom etish uchun faqat o‘zingiz biladigan parol tanlang.</p><label>Vaqtinchalik parol<input name="current" type="password" autocomplete="current-password" maxlength="256" required></label><label>Yangi parol (kamida 10 belgi)<input name="next" type="password" autocomplete="new-password" minlength="10" maxlength="128" required></label><label>Yangi parolni takrorlang<input name="again" type="password" autocomplete="new-password" minlength="10" maxlength="128" required></label><p class="form-help">Parolda login, ism yoki «telefonzona» bo‘lmasin; juda oddiy parollar (12345…, parol123) qabul qilinmaydi. Uch-to‘rt so‘zdan iborat jumla yaxshi parol bo‘ladi.</p><div class="form-error" role="alert">${esc(message)}</div><button class="btn primary full" type="submit">${icon('check')}Parolni saqlash</button><button class="btn secondary full" type="button" data-action="logout">Chiqish</button></form></main>`;
-  $('#force-password-form').elements.current.focus();
+  $('#app').innerHTML=`<main class="login-screen"><form id="force-password-form" class="login-card panel"><span class="brand-mark login-mark">t<span>•</span></span><h1>Yangi parol tanlang</h1><p>Siz vaqtinchalik parol bilan kirdingiz. Davom etish uchun faqat o‘zingiz biladigan parol tanlang.</p><label>Yangi parol (kamida 10 belgi)<input name="next" type="password" autocomplete="new-password" minlength="10" maxlength="128" required></label><label>Yangi parolni takrorlang<input name="again" type="password" autocomplete="new-password" minlength="10" maxlength="128" required></label><p class="form-help">Parolda login, ism yoki «telefonzona» bo‘lmasin; juda oddiy parollar (12345…, parol123) qabul qilinmaydi. Uch-to‘rt so‘zdan iborat jumla yaxshi parol bo‘ladi.</p><div class="form-error" role="alert">${esc(message)}</div><button class="btn primary full" type="submit">${icon('check')}Parolni saqlash</button><button class="btn secondary full" type="button" data-action="logout">Chiqish</button></form></main>`;
+  $('#force-password-form').elements.next.focus();
 }
 async function showLogin(message=''){renderLogin(message);}
 function showConnectionProblem(error){
@@ -386,7 +386,7 @@ async function doForcedChange(form,data){
   output.textContent='';
   if(data.next!==data.again){output.textContent='Yangi parollar bir xil emas.';return;}
   submitButton.disabled=true;
-  try{await api.changePassword(data.current,data.next);await startSession();}
+  try{await api.changePassword('',data.next);await startSession();}
   catch(error){output.textContent=error.message;submitButton.disabled=false;}
 }
 function clearSession(){stopPolling();session=null;state=prepareState(createEmptyState());serverVersion=-1;lastReminders=[];cart=[];closeModal();}

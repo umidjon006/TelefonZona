@@ -41,12 +41,15 @@ test('Otabek opens a worker’s account with a temporary password; the worker mu
   for(const [next,why] of [['kalta1','too short'],[TEMP,'same as current'],['boybek-parol-1','contains the login'],['telefonzona-2026','contains the shop name'],['aaaaaaaaaaaa','one repeated letter'],['1234567890','a common sequence'],['parol123','common and short']]){
     const r=await worker.post('/api/password',{current:TEMP,next});assert.equal(r.status,422,why);
   }
-  assert.equal((await worker.post('/api/password',{current:'boshqa-parol-1',next:'yangi-kuchli-parol-5'})).status,403,'the current password must be right');
-  assert.equal((await worker.post('/api/password',{current:TEMP,next:'yangi-kuchli-parol-5'})).status,200);
+  // right after signing in with the temporary password it is not asked for again
+  assert.equal((await worker.post('/api/password',{next:'yangi-kuchli-parol-5'})).status,200);
   assert.equal((await worker.get('/api/state')).status,200,'everything works after the change');
   assert.equal((await worker.get('/api/me')).json.user.mustChange,false);
   assert.equal((await ctx.client().login('boybek',TEMP)).status,401,'the temporary password is dead');
   assert.equal((await ctx.client().login('boybek','yangi-kuchli-parol-5')).json.mustChange,false);
+  // a normal change (not on a temporary password) still needs the right current password
+  assert.equal((await worker.post('/api/password',{next:'yana-bir-kuchli-parol'})).status,403);
+  assert.equal((await worker.post('/api/password',{current:'boshqa-parol-1',next:'yana-bir-kuchli-parol'})).status,403);
 }));
 
 test('the account list and every account change are for Otabek only; logins are unique and well-formed',async()=>withServer(async ctx=>{

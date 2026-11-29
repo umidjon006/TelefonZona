@@ -128,14 +128,16 @@ export class Auth{
 
   // The person chooses their own password: it must be strong, differ from the current one,
   // and it ends the "must change" state. Other devices and connectors are signed out.
+  // Right after signing in with a temporary password the person has just proved they know it,
+  // so it is not asked for again; a normal password change still needs the current password.
   async changePassword(personId,current,next,{ip='',agent=''}={}){
-    const row=this.db.prepare('SELECT password_hash,username FROM accounts WHERE person_id=?').get(personId);
-    if(!row||!await verifyPassword(String(current??''),row.password_hash)){
+    const row=this.db.prepare('SELECT password_hash,username,must_change FROM accounts WHERE person_id=?').get(personId);
+    if(!row||(!row.must_change&&!await verifyPassword(String(current??''),row.password_hash))){
       this.record('password_change_failed',{personId,ip,agent});
       throw new AuthError('Joriy parol noto‘g‘ri.',403);
     }
     checkPasswordPolicy(next,{username:row.username,personId});
-    if(next===current)throw new AuthError('Yangi parol joriy paroldan farq qilsin.',422);
+    if(await verifyPassword(next,row.password_hash))throw new AuthError('Yangi parol avvalgi (vaqtinchalik) paroldan farq qilsin.',422);
     const hash=await hashPassword(next),stamp=new Date(this.now()).toISOString();
     transaction(this.db,()=>{
       this.db.prepare('UPDATE accounts SET password_hash=?,must_change=0,failed=0,locked_until=0,updated_at=? WHERE person_id=?').run(hash,stamp,personId);
