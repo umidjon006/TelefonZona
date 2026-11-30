@@ -1,0 +1,56 @@
+INFO PERF-LOAD cold load of login page (localhost, no throttling) — {"ttfb":5,"dcl":1369,"load":1705,"fcp":1404,"lcp":1404,"cls":0,"requests":25,"transferKB":379,"decodedKB":393,"external":["fonts.googleapis.com"]}
+INFO PERF-SLOW3G login page load with 150ms RTT / 1.6 Mbit, no cache (ms) — 1020
+PASS UI-LOGIN login form shown
+PASS UI-LOGIN-ERR wrong password shows message — Login yoki parol noto‘g‘ri.
+PASS UI-FORCE temporary password leads to forced change screen
+PASS UI-FORCE-NOCURRENT forced change does not ask temp password again
+PASS UI-FORCE-MISMATCH mismatched repeat refused — Yangi parollar bir xil emas.
+PASS UI-DASH dashboard after password change
+PASS SEED seed products via API — 200
+PASS UI-PAGE-dashboard boss opens dashboard — h1="Xayrli kun, Otabek" scrollWidth=390/390 
+PASS UI-PAGE-pos boss opens pos — h1="Yangi sotuv" scrollWidth=390/390 button.brand-card,span.brand-logo.brand-xiaomi,span.,button.brand-card
+PASS UI-PAGE-inventory boss opens inventory — h1="Mahsulotlar" scrollWidth=390/390 button.brand-card,span.brand-logo.brand-xiaomi,span.,button.brand-card
+PASS UI-PAGE-lowstock boss opens lowstock — h1="Kam qoldiqlar" scrollWidth=390/390 
+PASS UI-PAGE-sales boss opens sales — h1="Sotuvlar tarixi" scrollWidth=390/390 
+PASS UI-PAGE-cash boss opens cash — h1="Kirim va chiqim" scrollWidth=390/390 
+PASS UI-PAGE-debts boss opens debts — h1="Qarzdorlar" scrollWidth=390/390 
+PASS UI-PAGE-employees boss opens employees — h1="Jamoa va sotuvlar" scrollWidth=390/390 
+PASS UI-PAGE-reports boss opens reports — h1="Hisobotlar" scrollWidth=390/390 
+PASS UI-PAGE-settings boss opens settings — h1="Sozlamalar" scrollWidth=390/390 
+PASS UI-PAGE-services boss opens services — h1="Qo‘shimcha xizmatlar" scrollWidth=390/390 
+PASS UI-PAGE-admin boss opens admin — h1="Otabek boshqaruvi" scrollWidth=390/390 
+PASS UI-PAGE-intake boss opens intake — h1="Kirim topshiriqlari" scrollWidth=390/390 
+PASS UI-CONSOLE-BOSS no JS exceptions while visiting all pages
+PASS SEC-XSS stored XSS payload not executed (inventory/sales/debts rendered) — undefined
+PASS UI-CART add to cart and open sale form — added=true viewCart=true form=true
+INFO UI-SALE-FORM sale form fields — payment=Naqd mode=full received=0 customer= phone= due=2026-11-30 note=
+PASS UI-SALE-DOUBLE sale form submitted twice quickly -> exactly one sale — sales 0 -> 1; Saqlandi. Hisoblar yangilandi.
+PASS UI-RELOAD reload keeps the session
+PASS UI-PRODUCT-FORM open other-product form — name,variant,brand,category,quality,owner,qty,cost,minPrice,price,min,note
+PASS UI-PRODUCT-SAVE product saved from UI form — modal closed
+INFO UI-MODEL-LIST model suggestions present in an open modal — no modal
+INFO UI-CASE-MODELS case group modal model suggestions — ok 31
+INFO ERR-OFFLINE sale while offline: what the user sees — Server bilan aloqa yo‘q. Internetni tekshirib, qayta urinib ko‘ring. | toast: 
+INFO ERR-SESSION after sessions revoked elsewhere, next action/poll shows — login screen
+PASS RESP-320 no horizontal page scroll at 320px on 8 pages
+PASS RESP-360 no horizontal page scroll at 360px on 8 pages
+PASS RESP-375 no horizontal page scroll at 375px on 8 pages
+PASS RESP-390 no horizontal page scroll at 390px on 8 pages
+PASS RESP-414 no horizontal page scroll at 414px on 8 pages
+PASS RESP-480 no horizontal page scroll at 480px on 8 pages
+PASS RESP-768 no horizontal page scroll at 768px on 8 pages
+PASS RESP-1024 no horizontal page scroll at 1024px on 8 pages
+PASS RESP-1280 no horizontal page scroll at 1280px on 8 pages
+PASS RESP-1366 no horizontal page scroll at 1366px on 8 pages
+PASS RESP-1440 no horizontal page scroll at 1440px on 8 pages
+PASS RESP-1920 no horizontal page scroll at 1920px on 8 pages
+PASS RESP-2560 no horizontal page scroll at 2560px on 8 pages
+INFO A11Y-DASH dashboard quick a11y scan (390px) — {"buttonsNoName":0,"inputsNoLabel":0,"imgsNoAlt":0,"smallTargets":[],"lang":"uz","headings":1}
+INFO A11Y-KEYBOARD Tab order on login page — Kirish[focus visible] → t•TelefonZon[NO focus ring] → username[focus visible] → password[focus visible] → Kirish[focus visible]
+PASS ROLE-SELLER-NAV seller navigation has no admin/reports/employees — dashboard,pos,inventory,intake,lowstock,sales,services,cash,debts,settings
+PASS ROLE-SELLER-CONSOLE seller visited pages — no exceptions
+INFO UI-THEMES theme picker — true options=4
+INFO DEMO-LOAD local demo page (npm run dev) loads — role selector=true server meta=false errors=0
+PASS CONSOLE-ALL JS exceptions during whole run — none
+INFO CONSOLE-LOG console messages (warnings/errors) — error: Failed to load resource: the server responded with a status of 401 (Unauthorized) | error: Failed to load resource: the server responded with a status of 401 (Unauthorized) | error: Failed to load resource: the server responded with a status of 401 (Unauthorized) | error: Failed to load resource: net::ERR_INTERNET_DISCONNECTED | error: Failed to load resource: the server responded with a status of 401 (Unauthorized) | error: Failed to load resource: the server responded with a status of 401 (Unauthorized) | error: Failed to load resource: the server responded with a status of 401 (Unaut
+INFO NET-FAIL failed/4xx-5xx requests — 401 /api/me | 401 /api/me | 401 /api/login | failed net::ERR_INTERNET_DISCONNECTED 903007.448 | 401 /api/state?since=5 | 401 /api/me | 401 /api/me | 401 /api/me

@@ -1,0 +1,88 @@
+## HTTP routes (server/http.js)
+27:startsWith('application/json')
+154:startsWith('/api/receipts/')
+235:url.pathname==='/'
+240:pathname==='/index.html'
+262:startsWith('application/x-www-form-urlencoded')
+313:path==='/.well-known/oauth-authorization-server'
+318:path==='/register'
+326:path==='/authorize'
+346:path==='/token'
+355:path==='/mcp'
+376:startsWith('/api/')
+
+## Commands
+40
+sale.record
+sale.correct
+sale.return
+sale.delete
+debt.repay
+debt.update
+[boss] debt.openingAdd
+[boss] debt.openingDelete
+flow.record
+movement.reverse
+movement.correct
+[boss] opening.set
+[boss] closing.close
+[boss] closing.update
+[boss] rent.set
+rent.pay
+[boss] rent.delete
+product.register
+product.groups
+product.update
+[boss] product.archive
+product.price
+product.limit
+stock.purchase
+[boss] stock.updatePurchase
+stock.dispose
+[boss] defect.update
+service.save
+service.delete
+catalog.add
+[boss] catalog.change
+[boss] catalog.remove
+[boss] staff.permissions
+[boss] settings.update
+[boss] notices.markRead
+[boss] intake.create
+[boss] intake.reassign
+[boss] intake.cancel
+intake.receive
+inbox.markRead
+
+## MCP tools
+20 read tools: get_shop_summary, search_products, list_debts, get_catalog_options, list_phone_models, get_reminders, list_sales, list_receipt_tasks, who_entered_what, get_cash_position, staff_performance, list_cash_movements, list_stock_receipts, list_services, list_rents, list_day_closings, list_defects, get_product, get_sale, get_staff_settings
+server/mcp-write.js:14
+server/mcp-manage.js:23
+## Pages
+58:export function canVisit(state,actor,page){
+59-  if(!DEFAULT_PEOPLE.some(p=>p.id===actor))return false;
+60-  if(isAdmin(actor))return true;
+61-  if(['dashboard','settings','sales','intake'].includes(page))return true;
+62-  const gate={pos:'sell',inventory:'inventory',lowstock:'inventory',cash:'cash',debts:'debts',services:'services'}[page];
+63-  return !!gate&&can(state,actor,gate);
+64-}
+111:page==='pos'
+115:page==='settings'
+128:GET /api/health
+131:POST /api/login
+137:POST /api/logout
+145:GET /api/me
+149:GET /api/state
+161:GET /api/reminders
+165:POST /api/commands
+171:POST /api/password
+176:POST /api/logout-all
+180:GET /api/accounts
+185:POST /api/accounts/save
+190:GET /api/backup/status
+194:POST /api/backup/offsite
+201:GET /api/security/events
+206:POST /api/admin/password
+213:GET /api/connectors
+217:POST /api/connectors/revoke
+222:GET /api/export

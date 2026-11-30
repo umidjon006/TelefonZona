@@ -1,0 +1,12 @@
+build products (ms)                              484
+build sales in memory (ms)                       37546
+in-memory sale.record cost as data grows         0:7.54ms
+state JSON size (MB)                             4.10
+readBackup validation of whole state (ms)        102
+businessReport all-time (ms)                     25
+accountBalances (ms)                             22
+Store.execute one sale at this size (ms x5)      162, 157, 179, 170, 162
+store.read parse (ms)                            13
+boss /api/state body (MB) / build ms             4.11 / 14
+seller /api/state body (MB) / build ms           0.86 / 8
+heap used (MB)                                   94

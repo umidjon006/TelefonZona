@@ -1,0 +1,16 @@
+build products (ms)                              482
+build sales in memory (ms)                       312519
+in-memory sale.record cost as data grows         0:7.58ms 3000:21.38ms 6000:42.20ms
+state JSON size (MB)                             11.81
+file:///home/umidjon/TelefonZona/src/backup.js:29
+  if(typeof raw!=='string'||new TextEncoder().encode(raw).byteLength>MAX_BACKUP_BYTES)throw Error('Zaxira JSON fayli 8 MB dan oshmasin.');
+                                                                                            ^
+
+Error: Zaxira JSON fayli 8 MB dan oshmasin.
+    at readBackup (file:///home/umidjon/TelefonZona/src/backup.js:29:93)
+    at file:///tmp/claude-1000/audit/perf.mjs:19:7
+    at ModuleJob.run (node:internal/modules/esm/module_job:561:25)
+    at async node:internal/modules/esm/loader:647:26
+    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:101:5)
+
+Node.js v24.22.2
