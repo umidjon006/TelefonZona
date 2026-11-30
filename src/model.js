@@ -3,7 +3,6 @@ export function currentDate(){return new Intl.DateTimeFormat('en-CA',{timeZone:'
 export const TODAY=currentDate();
 export const USERS=DEFAULT_PEOPLE;
 export const OWNERS=USERS.map((person,index)=>({...person,short:person.initials[0],color:['#236b4b','#9b7040','#45658f'][index]}));
-export const CATEGORIES=['G‘iloflar','Quvvatlagichlar','Kabellar','Quloqchinlar','Himoya oynalari','Aqlli soatlar','Soat aksessuarlari','Avto aksessuarlar'];
 export const uid=()=>globalThis.crypto?.randomUUID?.()||Math.random().toString(36).slice(2);
 export function stock(p){return p.lots.reduce((a,l)=>a+l.qty,0)}
 // An open intake line hands the receipt of a product to one worker, so two people never enter the same goods twice.

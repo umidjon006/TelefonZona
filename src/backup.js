@@ -4,6 +4,11 @@ import {catalog} from './admin.js';
 import {DEFAULT_PEOPLE,PERMISSIONS} from './access.js';
 
 export const MAX_BACKUP_BYTES=8*1024*1024;
+// A file chosen in the browser stays small (it goes to localStorage); the server checks and
+// restores its own, larger whole-shop state with these limits.
+export const SERVER_LIMITS=Object.freeze({maxBytes:64*1024*1024,maxNodes:8_000_000,maxItems:1_000_000});
+const BROWSER_LIMITS=Object.freeze({maxBytes:MAX_BACKUP_BYTES,maxNodes:500_000,maxItems:100_000});
+let limits=BROWSER_LIMITS;
 const rootArrays=['products','sales','expenses','purchases','payouts','closings','audit'];
 const optionalArrays=['movements','debts','rents','notices','operations','defects','services','intakes','inbox'];
 const movementKinds=['expense','income','contribution','withdrawal','transfer','reimbursement','debt-payment','rent-payment','sale-payment','refund','reversal'];
@@ -13,25 +18,32 @@ const fail=label=>{throw Error('Zaxira faylida '+label+' noto‘g‘ri yoki yeti
 function object(value,label){if(!value||typeof value!=='object'||Array.isArray(value))fail(label);}
 function text(value,label,max=500){if(typeof value!=='string'||!value.trim()||value.length>max)fail(label);}
 function integer(value,label,zero=true){if(!Number.isSafeInteger(value)||value<(zero?0:1)||value>Number.MAX_SAFE_INTEGER)fail(label);}
-function date(value,label){if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value)||!Number.isFinite(Date.parse(value+'T12:00:00Z'))||new Date(value+'T12:00:00Z').toISOString().slice(0,10)!==value)fail(label);}
+// The same few hundred dates repeat across thousands of records: each is checked once.
+const validDates=new Set();
+function date(value,label){if(validDates.has(value))return;if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value)||!Number.isFinite(Date.parse(value+'T12:00:00Z'))||new Date(value+'T12:00:00Z').toISOString().slice(0,10)!==value)fail(label);if(validDates.size<20000)validDates.add(value);}
 function at(value,label){if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}T/.test(value)||!Number.isFinite(Date.parse(value)))fail(label);}
 function event(entry,label){if(entry.at!==undefined)at(entry.at,label+' sanasi');if(entry.date!==undefined)date(entry.date,label+' sanasi');else if(entry.at===undefined)fail(label+' sanasi');if(entry.time!==undefined&&(typeof entry.time!=='string'||!/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/.test(entry.time)))fail(label+' vaqti');}
 function actor(value,label){if(!userIDs.has(value))fail(label+' xodimi');}
 function owner(value,label){if(!ownerIDs.has(value))fail(label+' egasi');}
 function account(value,label,personal=false){if(!accountIDs.has(value)&&!(personal&&value==='personal'))fail(label+' pul hisobi');}
 function payment(value,label){if(!['Naqd','Karta','O‘tkazma','Shaxsiy pul'].includes(value))fail(label+' to‘lov turi');}
-function array(value,label){if(!Array.isArray(value)||value.length>100000)fail(label+' ro‘yxati');}
+function array(value,label){if(!Array.isArray(value)||value.length>limits.maxItems)fail(label+' ro‘yxati');}
 function uniqueIDs(entries,label){array(entries,label);const ids=new Set();for(const e of entries){object(e,label);text(e.id,label+' raqami',150);if(!/^[a-zA-Z0-9_-]+$/.test(e.id)||ids.has(e.id))fail(label+' takrorlangan / noto‘g‘ri raqami');ids.add(e.id);}return ids;}
 
 // Imported JSON is data, never executable content. Validate it before migration
 // or any localStorage writes; keep source records and historical lot costs.
-export function readBackup(raw) {
-  if(typeof raw!=='string'||new TextEncoder().encode(raw).byteLength>MAX_BACKUP_BYTES)throw Error('Zaxira JSON fayli 8 MB dan oshmasin.');
+export function readBackup(raw,options=BROWSER_LIMITS) {
+  limits={...BROWSER_LIMITS,...options};
+  // A UTF-8 byte is at most 3 per JS character here, so most files skip the full encode.
+  const tooBig=typeof raw!=='string'||raw.length>limits.maxBytes||(raw.length*3>limits.maxBytes&&new TextEncoder().encode(raw).byteLength>limits.maxBytes);
+  if(tooBig)throw Error(`Zaxira JSON fayli ${Math.round(limits.maxBytes/1048576)} MB dan oshmasin.`);
   let state;
-  try {state=JSON.parse(raw,(key,value)=>{if(['__proto__','prototype','constructor'].includes(key))throw Error('Kalit');return value;});}
-  catch {throw Error('JSON faylini o‘qib bo‘lmadi. TelefonZona zaxira faylini tanlang.');}
+  const unreadable=()=>{throw Error('JSON faylini o‘qib bo‘lmadi. TelefonZona zaxira faylini tanlang.');};
+  try {state=JSON.parse(raw);}
+  catch {unreadable();}
   let nodes=0;
-  function bounded(value,depth=0){if(++nodes>500000||depth>25)fail('fayl hajmi / tuzilishi');if(value&&typeof value==='object')for(const v of Object.values(value))bounded(v,depth+1);}
+  // One walk checks size, depth and forbidden keys (JSON.parse keeps "__proto__" as a plain own key).
+  function bounded(value,depth=0){if(++nodes>limits.maxNodes||depth>25)fail('fayl hajmi / tuzilishi');if(value&&typeof value==='object')for(const key of Object.keys(value)){if(key==='__proto__'||key==='prototype'||key==='constructor')unreadable();bounded(value[key],depth+1);}}
   bounded(state);object(state,'asosiy tuzilma');if(state.version!==1)fail('fayl versiyasi');
   object(state.settings,'do‘kon sozlamalari');text(state.settings.shop,'do‘kon nomi',100);
   if(state.settings.people!==undefined){uniqueIDs(state.settings.people,'xodim sozlamalari');

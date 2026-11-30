@@ -1,0 +1,4 @@
+OLD {"fcp_median":60,"dcl_median":38,"transferKB":380,"runs":"80/40/40/44/72/60"}
+NEW {"fcp_median":40,"dcl_median":24,"transferKB":120,"runs":"100/40/40/40/40/56"}
+OLD {"fcp_median":68,"dcl_median":39,"transferKB":380,"runs":"96/48/68/64/72/56"}
+NEW {"fcp_median":72,"dcl_median":37,"transferKB":120,"runs":"112/76/56/52/44/72"}

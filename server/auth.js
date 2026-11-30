@@ -5,7 +5,10 @@ import {transaction} from './db.js';
 
 const scrypt=promisify(scryptCallback);
 const COST={N:2**15,r:8,p:1,keyLength:64};
-const MAX_FAILED=5,LOCK_MS=15*60*1000;
+// Wrong passwords lock only the guessing device (login + address pair), so a stranger
+// cannot lock Otabek out of his own shop; a much higher account-wide limit still stops a
+// guess spread over many addresses. Every login name, existing or not, is treated alike.
+const MAX_FAILED=5,LOCK_MS=15*60*1000,ACCOUNT_MAX_FAILED=50;
 const IP_WINDOW_MS=10*60*1000,IP_MAX=30;
 const EVENT_KEEP=2000;
 
@@ -56,7 +59,7 @@ let decoyHash;
 export class Auth{
   constructor(db,{now=()=>Date.now(),sessionDays=30}={}){
     this.db=db;this.now=now;this.sessionMs=sessionDays*86400000;
-    this.attempts=new Map();
+    this.attempts=new Map();this.pairs=new Map();
     // Accounts made before login names existed sign in with their profile id until renamed.
     this.db.prepare('UPDATE accounts SET username=person_id WHERE username IS NULL').run();
     this.purge();
@@ -69,6 +72,10 @@ export class Auth{
   record(event,{personId=null,username=null,ip='',agent='',detail=''}={}){
     this.db.prepare('INSERT INTO auth_events(at,person_id,username,event,ip,agent,detail) VALUES(?,?,?,?,?,?,?)')
       .run(this.now(),personId,username,event,String(ip).slice(0,64),String(agent).slice(0,160),String(detail).slice(0,200));
+  }
+  // Lockouts of the last day, for Otabek's reminders.
+  recentLockouts(sinceMs=24*3600*1000){
+    return this.db.prepare("SELECT username,COUNT(*) AS n FROM auth_events WHERE event='login_locked' AND at>? GROUP BY username").all(this.now()-sinceMs);
   }
   events(limit=60){return this.db.prepare('SELECT at,person_id,username,event,ip,agent,detail FROM auth_events ORDER BY id DESC LIMIT ?').all(limit);}
 
@@ -161,23 +168,28 @@ export class Auth{
     this.limitIp(ip);
     const name=lower(username).slice(0,40);
     const row=USERNAME_PATTERN.test(name)?this.db.prepare('SELECT * FROM accounts WHERE username=?').get(name):null;
-    if(row&&row.locked_until>this.now()){
-      const minutes=Math.ceil((row.locked_until-this.now())/60000);
-      this.record('login_blocked',{personId:row.person_id,username:name,ip,agent,detail:'locked'});
+    const pairKey=name+'|'+ip,pair=this.pairs.get(pairKey);
+    const until=Math.max(pair?.until||0,row?.locked_until||0);
+    if(until>this.now()){
+      const minutes=Math.ceil((until-this.now())/60000);
+      this.record('login_blocked',{personId:row?.person_id,username:name,ip,agent,detail:'locked'});
       throw new AuthError(`Ko‘p marta noto‘g‘ri kiritildi. ${minutes} daqiqadan keyin urinib ko‘ring.`,429);
     }
     decoyHash??=await hashPassword('decoy-password-for-timing');
     const matched=await verifyPassword(typeof password==='string'?password.slice(0,256):'',row?row.password_hash:decoyHash)&&!!row;
     if(!matched||row.disabled){
+      const failedHere=(pair&&pair.until===0?pair.failed:0)+1,lockHere=failedHere>=MAX_FAILED;
+      this.pairs.set(pairKey,{failed:lockHere?0:failedHere,until:lockHere?this.now()+LOCK_MS:0});
+      if(this.pairs.size>5000)this.pairs.delete(this.pairs.keys().next().value);
       if(row&&!matched){
-        const failed=row.failed+1,lock=failed>=MAX_FAILED?this.now()+LOCK_MS:0;
+        const failed=row.failed+1,lock=failed>=ACCOUNT_MAX_FAILED?this.now()+LOCK_MS:0;
         this.db.prepare('UPDATE accounts SET failed=?,locked_until=? WHERE person_id=?').run(lock?0:failed,lock,row.person_id);
-        this.record(lock?'login_locked':'login_failed',{personId:row.person_id,username:name,ip,agent});
+        this.record(lock||lockHere?'login_locked':'login_failed',{personId:row.person_id,username:name,ip,agent,detail:lock?'account':lockHere?'device':''});
       }else this.record(row?'login_disabled':'login_unknown',{personId:row?.person_id,username:name,ip,agent});
       throw new AuthError('Login yoki parol noto‘g‘ri.',401);
     }
     this.db.prepare('UPDATE accounts SET failed=0,locked_until=0,last_login=? WHERE person_id=?').run(this.now(),row.person_id);
-    this.attempts.delete(ip);
+    this.attempts.delete(ip);this.pairs.delete(pairKey);
     this.record('login_ok',{personId:row.person_id,username:name,ip,agent});
     return {personId:row.person_id,mustChange:!!row.must_change};
   }

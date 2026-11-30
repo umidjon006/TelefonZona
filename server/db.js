@@ -79,6 +79,13 @@ CREATE TABLE IF NOT EXISTS auth_events(
   agent TEXT NOT NULL DEFAULT '',
   detail TEXT NOT NULL DEFAULT ''
 );
+-- History older than the newest entries kept in the shop state (see Store.AUDIT_KEEP).
+CREATE TABLE IF NOT EXISTS audit_archive(
+  id TEXT PRIMARY KEY,
+  at TEXT NOT NULL,
+  json TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS audit_archive_at ON audit_archive(at);
 -- Idempotency: a retried command (bad network, double tap) is answered, never applied twice.
 CREATE TABLE IF NOT EXISTS operations(
   op_id TEXT PRIMARY KEY,

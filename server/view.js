@@ -23,7 +23,8 @@ export function viewFor(state,actor,version){
     version:state.version,
     serverVersion:version,
     scope:'staff',
-    products:state.products.map(p=>({...p,lots:p.lots.map(l=>mayCost?l:{id:l.id,qty:l.qty,date:l.date})})),
+    // A seller sees the cost of their own goods only; other owners' margins stay private.
+    products:state.products.map(p=>({...p,lots:p.lots.map(l=>mayCost&&p.owner===actor?l:{id:l.id,qty:l.qty,date:l.date})})),
     sales:mine(state.sales,'seller').map(sale=>({...sale,items:sale.items.map(item=>strip(item,['cost','alloc','commission']))})),
     purchases:mine(state.purchases,'actor').map(x=>mayCost?x:strip(x,['cost'])),
     movements:can(state,actor,'cash')?mine(state.movements,'actor'):[],

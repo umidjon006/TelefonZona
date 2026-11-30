@@ -75,7 +75,7 @@ export const RECORD_TOOLS=[
       if(!p)throw new ToolError('Bu SKU topilmadi.');
       return {sku:p.sku,name:p.name,variant:p.variant,model:p.model||undefined,brand:p.brand,category:p.category,quality:p.quality||'',audience:p.audience||undefined,material:p.material||undefined,grouped:!!p.grouped,
         owner:p.owner,owner_name:ctx.nameOf(p.owner),in_stock:stock(p),low_stock_limit:stockLimit(p),price_min:p.minPrice??p.price,price_max:p.price,archived:!!p.archivedAt,
-        ...(ctx.mayCost?{batches:p.lots.filter(l=>l.qty>0).map(l=>({qty:l.qty,unit_cost:l.cost,date:l.date}))}:{})};
+        ...(ctx.costOf(p)?{batches:p.lots.filter(l=>l.qty>0).map(l=>({qty:l.qty,unit_cost:l.cost,date:l.date}))}:{})};
     },
   },
   {

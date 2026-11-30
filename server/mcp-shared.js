@@ -64,7 +64,9 @@ export function context(store,actor){
     const needle=String(value||'').trim().toLowerCase();
     return people(state).find(p=>p.id===needle||p.name.toLowerCase()===needle)?.id||null;
   };
-  return {actor,admin,state,data,nameOf,personId,can:permission=>admin||can(state,actor,permission),mayCost:admin||can(state,actor,'stock')||can(state,actor,'products')};
+  return {actor,admin,state,data,nameOf,personId,can:permission=>admin||can(state,actor,permission),mayCost:admin||can(state,actor,'stock')||can(state,actor,'products'),
+    // Cost of one product: Otabek always; a seller only for goods they own.
+    costOf:product=>admin||((can(state,actor,'stock')||can(state,actor,'products'))&&product?.owner===actor)};
 }
 export const adminOnly=ctx=>{if(!ctx.admin)throw new ToolError('Bu ma’lumot faqat Otabek uchun.');};
 

@@ -9,22 +9,23 @@ import {bootstrapAdmin} from './bootstrap.js';
 import {Offsite,offsiteConfig} from './offsite.js';
 
 const config=loadConfig();
-const log=message=>console.error(`[${new Date().toISOString()}] ${message}`);
+// Routine news goes to stdout and real problems to stderr, so the host's log levels mean something.
+const log=(message,level='info')=>(level==='error'?console.error:console.log)(`[${new Date().toISOString()}] ${message}`);
 const db=openDatabase(config.dbFile);
-const store=new Store(db,{onWarning:log});
+const store=new Store(db,{onWarning:message=>log(message,'error')});
 const auth=new Auth(db,{sessionDays:config.sessionDays});
 const offsite=new Offsite(store,offsiteConfig(),{log});
 const server=await createApp({store,auth,config,log,offsite});
 offsite.start();
 
-try{await bootstrapAdmin(auth,process.env,log);}catch(error){log('Boshliq hisobini yaratib bo‘lmadi: '+error.message);}
+try{await bootstrapAdmin(auth,process.env,log);}catch(error){log('Boshliq hisobini yaratib bo‘lmadi: '+error.message,'error');}
 const missing=DEFAULT_PEOPLE.filter(p=>!auth.hasAccount(p.id));
 function runBackup(){
   try{
     const file=backupNow(db,config.backupDir);
     pruneBackups(config.backupDir,config.backupKeep);
     log('Zaxira nusxa yaratildi: '+file);
-  }catch(error){log('Zaxira nusxa yaratilmadi: '+error.message);}
+  }catch(error){log('Zaxira nusxa yaratilmadi: '+error.message,'error');}
 }
 if(config.backupEveryHours>0){
   runBackup();
@@ -33,7 +34,7 @@ if(config.backupEveryHours>0){
 setInterval(()=>auth.purge(),3600000).unref();
 
 server.on('error',error=>{
-  log(error.code==='EADDRINUSE'?`${config.port} port band. PORT=4181 bilan qayta urinib ko‘ring.`:error.message);
+  log(error.code==='EADDRINUSE'?`${config.port} port band. PORT=4181 bilan qayta urinib ko‘ring.`:error.message,'error');
   process.exitCode=1;
 });
 server.listen(config.port,config.host,()=>{

@@ -1,11 +1,10 @@
 import {requirePermission,can} from './access.js';
-import {prepareAdmin,DEFAULT_MATERIALS} from './admin.js';
+import {prepareAdmin} from './admin.js';
 import {CASH_ACCOUNT, USERS, uid, checkout, refund, saleTotal, log, stock} from './model.js';
 
 export const ACCOUNTS = [[CASH_ACCOUNT,'Umumiy kassa']];
 export const LEGACY_CASH_ACCOUNTS = ['till1','till2','bank'];
 export const AUDIENCES = [['men','Erkaklar uchun'],['women','Ayollar uchun']];
-export const MATERIALS = DEFAULT_MATERIALS;
 const ZONE = 'Asia/Tashkent';
 const LIMIT = 1e12;
 export function localDate(at = new Date()) {return new Intl.DateTimeFormat('en-CA',{timeZone:ZONE,year:'numeric',month:'2-digit',day:'2-digit'}).format(at);}
@@ -58,9 +57,20 @@ function atomic(state, callback) {
 export function priceRange(product) {return [product.minPrice ?? product.price,product.price];}
 export function outsideRange(product, price) {const [min,max]=priceRange(product);return price<min||price>max;}
 
+// Says exactly which cart line is wrong, before any total is computed from it.
+function cartProblems(state,cart){
+  for(const row of cart){
+    const p=state.products.find(p=>p.id===row?.productId);
+    if(!p||p.archivedAt)throw Error('Savatdagi mahsulot topilmadi yoki ro‘yxatdan olib tashlangan.');
+    if(!Number.isSafeInteger(row.qty)||row.qty<1)throw Error(`«${p.name}» sonini butun musbat son bilan kiriting.`);
+    if(row.qty>stock(p))throw Error(`«${p.name}» dan faqat ${stock(p)} dona qolgan.`);
+    if(!Number.isSafeInteger(row.price)||row.price<0)throw Error(`«${p.name}» narxini butun so‘mda kiriting.`);
+  }
+}
 export function recordSale(state, cart, actor, data, at = new Date()) {
   actorOK(actor);requirePermission(state,actor,'sell');accountOK(data.account);
   if(!cart.length)throw Error('Savat bo‘sh.');
+  cartProblems(state,cart);
   const total=cart.reduce((sum,row)=>sum+row.qty*row.price,0);
   amountOK(total,true);amountOK(data.received,true);
   if(data.received>total)throw Error('Olingan pul savdo summasidan oshmasin. Qaytimni ayirib yozing.');

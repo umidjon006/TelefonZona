@@ -2,7 +2,7 @@
 import {spawn} from 'node:child_process';
 import {mkdtempSync,mkdirSync} from 'node:fs';import {tmpdir} from 'node:os';import path from 'node:path';
 import {launch} from './cdp.mjs';
-const ROOT='/home/umidjon/TelefonZona',EV=ROOT+'/AUDIT/EVIDENCE/screens';mkdirSync(EV,{recursive:true});
+const ROOT='/home/umidjon/TelefonZona',EV=ROOT+'/AUDIT/EVIDENCE/screens-after';mkdirSync(EV,{recursive:true});
 const DATA=mkdtempSync(path.join(tmpdir(),'tz-e2e-')),PORT=4900+Math.floor(Math.random()*400),DEMO=PORT+1;
 const BOOT='E2e-Temp-Boss-551',BOSS_PW='Daftar qalam kitob 2026',STAFF_TMP='Vaqtinchalik xodim 2026',STAFF_PW='Olma anor uzum 2026';
 const srv=spawn(process.execPath,['server/index.js'],{cwd:ROOT,env:{...process.env,PORT:String(PORT),HOST:'127.0.0.1',TZ_DATA_DIR:DATA,TZ_BOOTSTRAP_PASSWORD:BOOT},stdio:'ignore'});

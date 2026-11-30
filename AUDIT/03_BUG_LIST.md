@@ -1,5 +1,7 @@
 # 03 — Topilgan muammolar ro‘yxati
 
+> **Yangilanish (2026-11-30):** muammolar tuzatildi. Holati va oldin/keyin o‘lchovlari: [13_FIX_REPORT.md](13_FIX_REPORT.md). Bu fayl audit paytidagi holatni saqlaydi.
+
 Audit sanasi: 2026-11-30. Kod holati: commit `5143dc0`. Hech narsa tuzatilmagan.
 
 **Muhitlar:**

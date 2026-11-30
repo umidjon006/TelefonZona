@@ -253,7 +253,10 @@ test('only the frontend files are served; code, tests, data and git are not',asy
   assert.match(csp,/script-src 'self' 'sha256-/);assert.match(csp,/frame-ancestors 'none'/);
   assert.equal((await c.get('/src/app.js')).status,200);
   for(const file of ['/src/intake.js','/src/commands.js','/src/api.js','/src/reminders.js'])assert.equal((await c.get(file)).status,200,file);
-  assert.equal(page.headers.get('cache-control'),'no-store');
+  assert.equal(page.headers.get('cache-control'),'no-cache','files are revalidated, not stored blindly');
+  const etag=page.headers.get('etag');assert.ok(etag);
+  const again=await fetch(ctx.base+'/',{headers:{'if-none-match':etag}});assert.equal(again.status,304,'unchanged page is not downloaded again');
+  const zipped=await fetch(ctx.base+'/src/app.js',{headers:{'accept-encoding':'gzip'}});assert.equal(zipped.headers.get('content-encoding'),'gzip');assert.match(await zipped.text(),/import /);
   const manifest=await c.get('/manifest.webmanifest');
   assert.equal(manifest.status,200);
   assert.match(manifest.headers.get('content-type'),/manifest\+json/);

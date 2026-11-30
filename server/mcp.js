@@ -80,7 +80,7 @@ const TOOLS=[
       const total=list.length;
       return {total_found:total,shown:Math.min(total,limit),products:list.slice(0,limit).map(p=>{
         const units=stock(p),row={sku:p.sku,name:label(p),owner:ctx.nameOf(p.owner),in_stock:units,low_stock:isLowStock(p),price_min:p.minPrice??p.price,price_max:p.price,...(p.archivedAt?{archived:true}:{})};
-        if(ctx.mayCost&&units&&p.lots.every(l=>Number.isFinite(l.cost)))row.avg_unit_cost=Math.round(p.lots.reduce((s,l)=>s+l.qty*l.cost,0)/units);
+        if(ctx.costOf(p)&&units&&p.lots.every(l=>Number.isFinite(l.cost)))row.avg_unit_cost=Math.round(p.lots.reduce((s,l)=>s+l.qty*l.cost,0)/units);
         return row;
       })};
     },

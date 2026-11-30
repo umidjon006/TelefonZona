@@ -64,7 +64,7 @@ export class Offsite{
     this.state.running=true;this.state.lastAttemptAt=this.now().toISOString();
     const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),this.timeoutMs);
     try{
-      const {state}=this.store.read();
+      const {state}=this.store.fullState?this.store.fullState():this.store.read();
       const filename=backupName(this.now());
       const sealed=await encryptBackup(JSON.stringify(state),this.config.key,this.now());
       const response=await this.fetch(this.config.url,{method:'POST',redirect:'follow',signal:controller.signal,
@@ -75,7 +75,7 @@ export class Offsite{
       this.log(`Tashqi zaxira Google Drive’ga yuborildi: ${filename}`);
     }catch(error){
       this.state.lastError=error.name==='AbortError'?'Drive vaqtida javob bermadi.':String(error.message).slice(0,200);
-      this.log('Tashqi zaxira yuborilmadi: '+this.state.lastError);
+      this.log('Tashqi zaxira yuborilmadi: '+this.state.lastError,'error');
     }finally{clearTimeout(timer);this.state.running=false;}
     return this.status();
   }

@@ -1,0 +1,110 @@
+PASS SEC-H1 CSP on /
+PASS SEC-H2 X-Frame-Options DENY
+PASS SEC-H3 HSTS absent without TZ_COOKIE_SECURE (expected locally)
+PASS SEC-H4 server-mode meta injected
+PASS SEC-PT path traversal/private file /server/auth.js — 404
+PASS SEC-PT path traversal/private file /src/../server/auth.js — 404
+PASS SEC-PT path traversal/private file /%2e%2e/server/auth.js — 404
+PASS SEC-PT path traversal/private file /src/%2e%2e/package.json — 404
+PASS SEC-PT path traversal/private file /package.json — 404
+PASS SEC-PT path traversal/private file /.env — 404
+PASS SEC-PT path traversal/private file /tests/commands.test.mjs — 404
+PASS SEC-PT path traversal/private file /telefonzona.db — 404
+PASS SEC-PT path traversal/private file /docs/MCP.md — 404
+PASS SEC-PT path traversal/private file /.git/config — 404
+PASS SEC-PT path traversal/private file /data/telefonzona.db — 404
+PASS SEC-PT path traversal/private file //etc/passwd — 404
+PASS STATIC-HEAD HEAD static — 200
+PASS STATIC-405 POST to static -> 405 — 405
+PASS PWA-SW service worker served — no-cache
+INFO PERF-CACHE static assets cache-control — no-cache
+PASS SEC-CSRF1 login without X-TZ-Client refused — 403
+PASS SEC-CSRF2 cross-origin POST refused — 403
+PASS API-415 non-JSON body -> 415 — 415
+PASS API-400 malformed JSON -> 400 — 400
+PASS API-413 1.1MB body -> 413 — 413
+PASS SEC-PROTO __proto__ payload rejected — 400 So‘rov ma’lumotlari noto‘g‘ri yoki to‘liq emas.
+PASS AUTH-401 state without session -> 401 — 401
+PASS AUTH-WRONG wrong password generic message — 401 Login yoki parol noto‘g‘ri.
+PASS SEC-ENUM same message for unknown user (no enumeration) — Login yoki parol noto‘g‘ri.
+INFO SEC-TIMING login response ms for unknown users (compare with wrong-password 163.9ms) — 61.3,61.1,61.1
+PASS AUTH-CASE login name is case-insensitive (after 5 failed attempts on other names from same IP) — 200 
+PASS AUTH-COOKIE cookie HttpOnly+SameSite=Strict — tz_session=<redacted>; Path=/; HttpOnly; SameSite=Strict; Max-Age=2591999
+PASS AUTH-MUST bootstrap account must change password
+PASS AUTH-GATE must-change gate blocks state — 403
+PASS AUTH-POLICY weak password refused (#5 chars) — 422 Parol 10 dan 128 belgigacha bo‘lsin.
+PASS AUTH-POLICY weak password refused (#15 chars) — 422 Parolda login, ism yoki do‘kon nomi bo‘lmasin.
+PASS AUTH-POLICY weak password refused (#14 chars) — 422 Parolda login, ism yoki do‘kon nomi bo‘lmasin.
+PASS AUTH-POLICY weak password refused (#10 chars) — 422 Bu parol juda oson topiladi. Boshqasini tanlang.
+PASS AUTH-POLICY weak password refused (#10 chars) — 422 Bu parol juda oson topiladi. Boshqasini tanlang.
+PASS AUTH-REUSE new password equal to temp refused — 422 Yangi parol avvalgi (vaqtinchalik) paroldan farq qilsin.
+PASS AUTH-CHANGE temp password changed — 200 
+INFO AUTH-SESSION-AFTER-CHANGE same session after own password change — 401
+PASS AUTH-LOGIN2 login with new password — 200 
+PASS ACC-CREATE boss opens account boybek — 200 
+PASS ACC-CREATE boss opens account asilbek — 200 
+PASS ACC-DUPE duplicate login name refused — 409 Bu login band. Boshqasini tanlang.
+PASS ACC-SELF boss cannot disable self — 422
+PASS ACC-STAFF staff signed in after forced change — 200/200  | 200/200 
+PASS AUTHZ seller GET /api/accounts -> 403 — 403
+PASS AUTHZ seller GET /api/export -> 403 — 403
+PASS AUTHZ seller GET /api/security/events -> 403 — 403
+PASS AUTHZ seller GET /api/backup/status -> 403 — 403
+PASS AUTHZ seller POST /api/backup/offsite -> 403 — 403
+FAIL AUTHZ seller GET /api/connectors -> 403 — 200
+FAIL AUTHZ seller POST /api/connectors/revoke -> 403 — 404
+PASS AUTHZ seller POST /api/accounts/save -> 403 — 403
+PASS AUTHZ seller POST /api/admin/password -> 403 — 403
+PASS AUTHZ-CMD seller boss command opening.set — 403
+PASS AUTHZ-CMD seller boss command closing.close — 403
+PASS AUTHZ-CMD seller boss command staff.permissions — 403
+PASS AUTHZ-CMD seller boss command settings.update — 403
+PASS AUTHZ-CMD seller boss command product.archive — 403
+PASS AUTHZ-CMD seller boss command intake.create — 403
+PASS AUTHZ-CMD seller boss command catalog.remove — 403
+PASS API-UNKNOWN-CMD unknown command refused — 404
+PASS DATA-PRODUCT boss registers product (with XSS text) — 200 
+PASS DATA-READBACK stored text kept verbatim (must be escaped on render)
+PASS VAL-SALE sale refused: negative qty — 422 «<img src=x onerror="window.__xss=1">» sonini butun musbat son bilan kiriting.
+PASS VAL-SALE sale refused: zero qty — 422 «<img src=x onerror="window.__xss=1">» sonini butun musbat son bilan kiriting.
+PASS VAL-SALE sale refused: float qty — 422 «<img src=x onerror="window.__xss=1">» sonini butun musbat son bilan kiriting.
+PASS VAL-SALE sale refused: string qty — 422 «<img src=x onerror="window.__xss=1">» sonini butun musbat son bilan kiriting.
+PASS VAL-SALE sale refused: float price — 422 «<img src=x onerror="window.__xss=1">» narxini butun so‘mda kiriting.
+PASS VAL-SALE sale refused: negative price — 422 «<img src=x onerror="window.__xss=1">» narxini butun so‘mda kiriting.
+PASS VAL-SALE sale refused: huge price — 422 «<img src=x onerror="window.__xss=1">» narxini butun so‘mda kiriting.
+PASS VAL-SALE sale refused: qty > stock — 422 «<img src=x onerror="window.__xss=1">» dan faqat 5 dona qolgan.
+PASS VAL-SALE sale refused: unknown product — 422 Savatdagi mahsulot topilmadi yoki ro‘yxatdan olib tashlangan.
+PASS VAL-SALE sale refused: empty cart — 422 Savat bo‘sh.
+INFO VAL-PRODUCT product with negative cost — 422 Bir dona tannarxini butun so‘mda (1 so‘mdan) kiriting.
+INFO VAL-PRODUCT product with zero cost — 422 Bir dona tannarxini butun so‘mda (1 so‘mdan) kiriting.
+INFO VAL-PRODUCT product with float cost — 422 Bir dona tannarxini butun so‘mda (1 so‘mdan) kiriting.
+INFO VAL-PRODUCT product with min>max price — 422 Eng kam narx yuqori narxdan katta bo‘lmasin.
+INFO VAL-PRODUCT product with empty name — 422 Mahsulot nomini 1–60 belgida yozing.
+INFO VAL-PRODUCT product with name 500 chars — 422 Mahsulot nomini 1–60 belgida yozing.
+INFO VAL-PRODUCT product with emoji name — 200 accepted
+INFO VAL-PRODUCT product with qty 0 — 422 Boshlang‘ich sonini 1 dan 100 000 gacha butun son bilan kiriting.
+INFO VAL-PRODUCT product with qty 10^9 — 422 Boshlang‘ich sonini 1 dan 100 000 gacha butun son bilan kiriting.
+PASS LOGIC-RANGE sale below min price without reason refused — 422 Sabab / izohni kiriting (500 belgigacha).
+PASS API-IDEMPOTENT same opId twice -> one sale — 200/200 , sales=1
+PASS CONC-OVERSELL 12 parallel sales on stock 4 -> exactly 4 succeed, no negative stock — ok=4, stock=0, statuses=200,422
+PASS AUTHZ-VIEW seller state has no cost/profit — cost present: false
+PASS AUTHZ-VIEW-SECRETS seller state has no secrets
+INFO AUTHZ-RECEIPT seller reads another seller receipt — 200 
+PASS API-DELTA state?since=current version — 200 30 bytes vs full 10632
+PASS API-SINCE-BAD state?since=abc no 5xx — 200
+PASS AUTH-LOGOUT session invalid after logout — 401
+PASS AUTH-FORGED forged token -> 401 — 401
+PASS AUTH-DISABLE disabled account signed out on next request — 401
+PASS SEC-LOCKOUT account locked after repeated failures (right password refused) — codes=401,401,401,401,401,429,429 then 429 Ko‘p marta noto‘g‘ri kiritildi. 15 daqiqadan keyin urinib ko‘ring.
+PASS SEC-XFF X-Real-IP spoof ignored when TZ_TRUST_PROXY off — 429
+PASS API-EXPORT boss export without password hashes — 200 16167 bytes
+PASS MCP-401 MCP without token -> 401 — 401 Bearer resource_metadata="http://127.0.0.1:4467/.well-known/oauth-protected-resource", scope="mcp:read"
+PASS OAUTH-REDIRECT register with foreign redirect refused — 400 invalid_redirect_uri
+PASS OAUTH-REG register claude.ai client — 201
+PASS OAUTH-PKCE plain PKCE refused — 400
+PASS OAUTH-TOKEN bogus code refused — 400
+INFO PERF-STATE /api/state ms (10 calls, small data) — 2.7,2.2,2.2,2.1,2.3,2.2,2.4,2.3,2.3,2.1
+PASS LOG-SECRETS server log has no passwords
+INFO LOG-LEVEL routine messages go to stderr (first lines) — [2026-11-30T12:39:20.161Z] Boshliq hisobi yaratildi. Login: otabek. Parol vaqtinchalik: birinchi kirishda almashtiriladi. TZ_BOOTSTRAP_PASSWORD ni endi o‘chirib qo‘ying. | [2026-11-30T12:39:20.165Z] Zaxira nusxa yaratildi: /tmp/claude-1000/tz-audit-TuRwhF/backups/telefonzona-20261130-123920.db | TelefonZona server: http://127.0.0.1:4467
+
+SUMMARY pass=91 fail=2 info=15

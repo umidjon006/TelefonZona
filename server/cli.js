@@ -1,12 +1,12 @@
 // Offline maintenance. Passwords are typed (hidden) or piped on stdin, never put in arguments.
 import {loadConfig} from './config.js';
-import {openDatabase} from './db.js';
+import {openDatabase,transaction} from './db.js';
 import {Auth,AuthError} from './auth.js';
 import {backupNow,pruneBackups} from './backup.js';
 import {DEFAULT_PEOPLE} from '../src/access.js';
 import {readFileSync,writeFileSync} from 'node:fs';
 import {decryptBackup,FORMAT} from './offsite.js';
-import {readBackup} from '../src/backup.js';
+import {readBackup,SERVER_LIMITS} from '../src/backup.js';
 import {Store} from './store.js';
 
 async function readSecret(question){
@@ -84,10 +84,14 @@ try{
       if(typeof out==='string'){writeFileSync(out,json,{mode:0o600});console.log('Ochildi: '+out+' (shifrlanmagan: ishingiz tugagach o‘chiring).');}
       else process.stdout.write(json);
     }else{
-      const state=readBackup(json);
+      const state=readBackup(json,SERVER_LIMITS);
       new Store(db);
       const saved=backupNow(db,config.backupDir);
-      db.prepare('UPDATE app_state SET version=version+1,json=?,updated_at=? WHERE id=1').run(JSON.stringify(state),new Date().toISOString());
+      // The restored file carries its whole history; archived entries of the replaced state go.
+      transaction(db,()=>{
+        db.prepare('DELETE FROM audit_archive').run();
+        db.prepare('UPDATE app_state SET version=version+1,json=?,updated_at=? WHERE id=1').run(JSON.stringify(state),new Date().toISOString());
+      });
       console.log(`Tiklandi: ${state.products.length} mahsulot, ${state.sales.length} chek. Oldingi baza nusxasi: ${saved}`);
     }
   }else if(command==='check'){

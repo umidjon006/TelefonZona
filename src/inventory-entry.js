@@ -31,10 +31,25 @@ export function caseGroupMatches(state,products,{brand,model,quality,owner,audie
 export function registerProduct(state,data,actor){
   requirePermission(state,actor,'products');requirePermission(state,actor,'stock');
   const name=String(data.name||'').trim(),variant=String(data.variant||'').trim(),note=String(data.note||'').trim(),config=catalog(state);
-  if(!name||name.length>60||!variant||variant.length>90||!note||note.length>500||!OWNERS.some(o=>o.id===data.owner)
-    ||!config.categories.includes(data.category)||!config.brands.some(b=>b.id===data.brand)||data.quality&&!config.qualities.some(q=>q.id===data.quality)
-    ||data.account!==CASH_ACCOUNT||!validInteger(data.qty,100000)||!validInteger(data.cost,1e9)||!validInteger(data.price,1e9)
-    ||!Number.isSafeInteger(data.minPrice)||data.minPrice<0||data.minPrice>data.price||!Number.isSafeInteger(data.min)||data.min<0||data.min>100000)throw Error('Mahsulot, egasi, tanlangan tur va narxlarni tekshiring.');
+  // One clear message per field, in the order the form shows them.
+  const checks=[
+    [!name||name.length>60,'Mahsulot nomini 1–60 belgida yozing.'],
+    [!variant||variant.length>90,'Model / xususiyatini 1–90 belgida yozing.'],
+    [!config.brands.some(b=>b.id===data.brand),'Brendni ro‘yxatdan tanlang.'],
+    [!config.categories.includes(data.category),'Kategoriyani ro‘yxatdan tanlang.'],
+    [data.quality&&!config.qualities.some(q=>q.id===data.quality),'Sifatni ro‘yxatdan tanlang.'],
+    [!OWNERS.some(o=>o.id===data.owner),'Mahsulot egasini tanlang.'],
+    [!validInteger(data.qty,100000),'Boshlang‘ich sonini 1 dan 100 000 gacha butun son bilan kiriting.'],
+    [!validInteger(data.cost,1e9),'Bir dona tannarxini butun so‘mda (1 so‘mdan) kiriting.'],
+    [!validInteger(data.price,1e9),'Yuqori narxni butun so‘mda (1 so‘mdan) kiriting.'],
+    [!Number.isSafeInteger(data.minPrice)||data.minPrice<0,'Eng kam narxni butun so‘mda kiriting.'],
+    [data.minPrice>data.price,'Eng kam narx yuqori narxdan katta bo‘lmasin.'],
+    [!Number.isSafeInteger(data.min)||data.min<0||data.min>100000,'Kam qoldiq eslatmasini 0 dan 100 000 gacha kiriting.'],
+    [!note||note.length>500,'Kirim izohini yozing (500 belgigacha).'],
+    [data.account!==CASH_ACCOUNT,'Pul hisobi noto‘g‘ri.'],
+  ];
+  const problem=checks.find(([bad])=>bad);
+  if(problem)throw Error(problem[1]);
   const draft=structuredClone(state);let suffix=1001+draft.products.length;
   const twin=findPlainTwin(draft.products,{brand:data.brand,category:data.category,owner:data.owner,name,variant});
   if(twin)throw Error(`Bu mahsulot ro‘yxatda bor (${twin.sku}). Qayta yaratmang, mavjud mahsulotga kirim qo‘shing.`);

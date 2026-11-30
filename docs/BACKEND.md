@@ -215,3 +215,31 @@ testga aylantirish alohida ish.
 `npm test` — 100+ test, ularning ichida haqiqiy HTTP orqali kirish, bloklash,
 ruxsat, ma’lumot yashirinligi, qayta yuborish, kirim qulfi, qarz eslatmasi,
 zaxira va butun kunlik oqim. Testlar xotiradagi baza va sun’iy yozuvlarni ishlatadi.
+
+## Audit tuzatishlari (2026-11-30)
+
+To‘liq audit va tuzatish hisoboti: [AUDIT/](../AUDIT/00_EXECUTIVE_SUMMARY.md), natijalar
+[AUDIT/13_FIX_REPORT.md](../AUDIT/13_FIX_REPORT.md) da. Shu bilan backend’da quyidagilar o‘zgardi:
+
+- **O‘sish chegarasi:** server holatni `SERVER_LIMITS` bilan tekshiradi va tiklaydi (64 MB, 8 mln
+  tugun, 1 mln yozuv). Brauzerda tanlangan fayl uchun 8 MB chegara qoladi. Holat 48 MB dan
+  oshsa, Otabekka eslatma chiqadi.
+- **Tarix arxivi:** holatda eng yangi 1 000 ta tarix yozuvi turadi, eskilari `audit_archive`
+  jadvaliga ko‘chadi. Export, Google Drive zaxirasi va tiklash butun tarixni olib yuradi
+  (`Store.fullState()`). Tiklash arxivni tozalab, tarixni fayldan oladi.
+- **Takroriy yuborish yozuvlari** (`operations`) 90 kundan keyin o‘chiriladi.
+- **Tezlik:**
+  - holat bir marta JSON qilinadi va o‘sha matn ham tekshiriladi, ham yoziladi;
+  - tekshiruv reviver’siz ishlaydi (taqiqlangan kalitlar baribir rad etiladi);
+  - 1 KB dan katta javoblar gzip bilan siqiladi;
+  - statik fayllar `no-cache` + ETag bilan qaytariladi (o‘zgarmasa 304);
+  - web shriftlar birinchi chizishdan keyin ulanadi.
+- **Kirish qulfi:** 5 ta xato faqat shu qurilmani (login + IP) 15 daqiqaga to‘xtatadi, hisobni emas.
+  Bir hisobga ko‘p manzildan jami 50 ta xato bo‘lsa, hisob 15 daqiqaga qulflanadi. Mavjud va
+  mavjud bo‘lmagan loginlar bir xil javob oladi. Otabekka sutkadagi to‘xtatilgan urinishlar
+  eslatma bo‘lib chiqadi.
+- **Mijoz manzili:** proksi ortida `X-Real-IP`, u bo‘lmasa `X-Forwarded-For` ning oxirgi
+  (proksi qo‘shgan) qiymati olinadi.
+- **Tannarx:** sotuvchiga faqat o‘zi egasi bo‘lgan mahsulot partiyalarining tannarxi yuboriladi.
+  Claude connector’da ham shunday (`costOf`). Otabek hammasini ko‘radi.
+- **Loglar:** oddiy xabarlar stdout’ga, xatolar stderr’ga yoziladi.

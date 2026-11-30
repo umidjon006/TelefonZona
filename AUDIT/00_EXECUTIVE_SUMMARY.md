@@ -1,5 +1,7 @@
 # 00 — Qisqa xulosa (Executive Summary)
 
+> **Yangilanish (2026-11-30):** muammolar tuzatildi. Holati va oldin/keyin o‘lchovlari: [13_FIX_REPORT.md](13_FIX_REPORT.md). Bu fayl audit paytidagi holatni saqlaydi.
+
 **Audit sanasi:** 2026-11-30. **Kod holati:** `5143dc0` (main). **Rejim:** faqat audit, kod o‘zgartirilmadi.
 
 ## Loyiha haqida

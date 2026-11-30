@@ -1,9 +1,11 @@
 import http from 'node:http';
 import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
+import {gzipSync} from 'node:zlib';
 import path from 'node:path';
 import {DEFAULT_PEOPLE,people,isAdmin,can} from '../src/access.js';
 import {remindersFor} from '../src/reminders.js';
+import {localDate} from '../src/business.js';
 import {Auth,AuthError} from './auth.js';
 import {CommandError,assertPlain} from './commands.js';
 import {viewFor,receiptFor} from './view.js';
@@ -13,6 +15,16 @@ import {isFrontendPath,CONTENT_TYPES} from '../scripts/frontend-files.mjs';
 
 const COOKIE='tz_session';
 const MAX_BODY=1024*1024;
+// Bodies above this are gzipped when the client accepts it (shop state is mostly repeated JSON).
+const GZIP_FROM=1024;
+// Otabek is warned when the saved shop state grows near the server check limit (64 MB).
+const STATE_WARN_BYTES=48*1024*1024;
+function encode(req,body,headers){
+  const buffer=Buffer.isBuffer(body)?body:Buffer.from(body);
+  if(buffer.length<GZIP_FROM||!/\bgzip\b/i.test(String(req?.headers['accept-encoding']||'')))return {buffer,headers:{...headers,'Content-Length':buffer.length}};
+  const zipped=gzipSync(buffer,{level:6});
+  return {buffer:zipped,headers:{...headers,'Content-Encoding':'gzip','Vary':'Accept-Encoding','Content-Length':zipped.length}};
+}
 
 class HttpError extends Error{constructor(message,status,code){super(message);this.status=status;this.code=code;}}
 
@@ -63,15 +75,16 @@ export async function createApp({store,auth,config,log=()=>{},oauth=new OAuth(st
     ...extra,
   });
   const send=(res,status,body,extra={})=>{
-    const json=JSON.stringify(body);
-    res.writeHead(status,baseHeaders({'Content-Type':'application/json; charset=utf-8','Content-Length':Buffer.byteLength(json),...extra}));
-    res.end(json);
+    const {buffer,headers}=encode(res.req,JSON.stringify(body),{'Content-Type':'application/json; charset=utf-8',...extra});
+    res.writeHead(status,baseHeaders(headers));
+    res.end(buffer);
   };
   const clientIp=req=>{
     // Behind a trusted proxy (Railway puts the client's address in X-Real-IP).
     if(config.trustProxy){
       const real=String(req.headers['x-real-ip']||'').trim();if(real)return real.slice(0,64);
-      const forwarded=String(req.headers['x-forwarded-for']||'').split(',')[0].trim();if(forwarded)return forwarded.slice(0,64);
+      // The proxy appends the address it saw; earlier entries are whatever the client claimed.
+      const forwarded=String(req.headers['x-forwarded-for']||'').split(',').map(x=>x.trim()).filter(Boolean).at(-1);if(forwarded)return forwarded.slice(0,64);
     }
     return req.socket.remoteAddress||'';
   };
@@ -101,7 +114,15 @@ export async function createApp({store,auth,config,log=()=>{},oauth=new OAuth(st
 
   const snapshot=(actor)=>{
     const {version,state}=store.read();
-    return {version,view:viewFor(state,actor,version),reminders:remindersFor(state,actor)};
+    return {version,view:viewFor(state,actor,version),reminders:[...storageReminders(actor),...remindersFor(state,actor)]};
+  };
+  const stateBytes=()=>store.db.prepare('SELECT length(json) AS n FROM app_state WHERE id=1').get()?.n||0;
+  const storageReminders=actor=>{
+    if(!isAdmin(actor))return [];
+    const bytes=stateBytes();
+    const out=bytes>=STATE_WARN_BYTES?[{kind:'system',level:'danger',text:`Do‘kon ma’lumotlari ${Math.round(bytes/1048576)} MB ga yetdi (chegara 64 MB). Dasturchiga ayting: eski yillarni arxivlash kerak.`}]:[];
+    for(const lock of auth.recentLockouts())out.push({kind:'system',level:'warn',text:`Oxirgi sutkada «${lock.username}» logini bilan ${lock.n} marta ko‘p xato parol kiritilib, urinish to‘xtatildi. Siz bo‘lmasangiz, Xavfsizlik tarixini ko‘ring.`});
+    return out;
   };
   const profile=(actor,state)=>{
     const person=people(state).find(p=>p.id===actor);
@@ -160,7 +181,7 @@ export async function createApp({store,auth,config,log=()=>{},oauth=new OAuth(st
     }
     if(route==='GET /api/reminders'){
       const {state}=store.read();
-      return send(res,200,{reminders:remindersFor(state,actor)});
+      return send(res,200,{reminders:[...storageReminders(actor),...remindersFor(state,actor)]});
     }
     if(route==='POST /api/commands'){
       const body=await readJson(req);
@@ -189,7 +210,7 @@ export async function createApp({store,auth,config,log=()=>{},oauth=new OAuth(st
     }
     if(route==='GET /api/backup/status'){
       if(!isAdmin(actor))throw new HttpError('Bu amal faqat Otabek uchun.',403);
-      return send(res,200,offsite?offsite.status():{configured:false,problems:[]});
+      return send(res,200,{...(offsite?offsite.status():{configured:false,problems:[]}),stateBytes:stateBytes(),stateLimitBytes:64*1024*1024});
     }
     if(route==='POST /api/backup/offsite'){
       if(!isAdmin(actor))throw new HttpError('Bu amal faqat Otabek uchun.',403);
@@ -221,15 +242,16 @@ export async function createApp({store,auth,config,log=()=>{},oauth=new OAuth(st
     }
     if(route==='GET /api/export'){
       if(!isAdmin(actor))throw new HttpError('Bu amal faqat Otabek uchun.',403);
-      const {state}=store.read();
-      const stamp=new Date().toISOString().slice(0,10);
-      const json=JSON.stringify(state,null,2);
-      res.writeHead(200,baseHeaders({'Content-Type':'application/json; charset=utf-8','Content-Disposition':`attachment; filename="telefonzona-nusxa-${stamp}.json"`,'Content-Length':Buffer.byteLength(json)}));
-      return void res.end(json);
+      const {state}=store.fullState();
+      const stamp=localDate();
+      const {buffer,headers}=encode(req,JSON.stringify(state,null,2),{'Content-Type':'application/json; charset=utf-8','Content-Disposition':`attachment; filename="telefonzona-nusxa-${stamp}.json"`});
+      res.writeHead(200,baseHeaders(headers));
+      return void res.end(buffer);
     }
     throw new HttpError('Topilmadi.',404);
   }
 
+  const staticCache=new Map();
   async function serveStatic(req,res,url){
     if(!['GET','HEAD'].includes(req.method)){res.writeHead(405,baseHeaders({Allow:'GET, HEAD'}));return void res.end();}
     let pathname=url.pathname==='/'?'/index.html':url.pathname;
@@ -242,8 +264,16 @@ export async function createApp({store,auth,config,log=()=>{},oauth=new OAuth(st
         // Tells the app it is served by this server, so it signs in and saves here instead of locally.
         content=Buffer.from(content.toString('utf8').replace('<head>','<head><meta name="telefonzona-server" content="1">'));
       }
-      res.writeHead(200,baseHeaders(headers));
-      res.end(req.method==='HEAD'?undefined:content);
+      // Files are revalidated (not re-downloaded) on each visit: same content, same ETag.
+      const etag='"'+createHash('sha1').update(content).digest('base64url')+'"';
+      headers['Cache-Control']='no-cache';headers.ETag=etag;
+      if(String(req.headers['if-none-match']||'').split(/\s*,\s*/).includes(etag)){res.writeHead(304,baseHeaders({'Cache-Control':'no-cache',ETag:etag}));return void res.end();}
+      // Files only change on deploy: compress each version once.
+      const cacheKey=etag+(/\bgzip\b/i.test(String(req.headers['accept-encoding']||''))?'z':'');
+      let encoded=staticCache.get(cacheKey);
+      if(!encoded){encoded=encode(req,content,headers);if(staticCache.size>200)staticCache.clear();staticCache.set(cacheKey,encoded);}
+      res.writeHead(200,baseHeaders(encoded.headers));
+      res.end(req.method==='HEAD'?undefined:encoded.buffer);
     }catch(error){
       res.writeHead(error.code==='ENOENT'?404:500,baseHeaders({'Content-Type':'text/plain; charset=utf-8'}));
       res.end(error.code==='ENOENT'?'Topilmadi':'Faylni ochib bo‘lmadi.');
@@ -381,7 +411,7 @@ button{width:100%;min-height:50px;border-radius:12px;border:1px solid var(--acce
         return send(res,error.status,{ok:false,error:error.message,...(error.code?{code:error.code}:{})});
       // Business rules throw plain Error with a readable Uzbek message; anything else is a bug.
       if(error&&error.constructor===Error)return send(res,422,{ok:false,error:error.message});
-      log('Kutilmagan xato: '+(error?.stack||error));
+      log('Kutilmagan xato: '+(error?.stack||error),'error');
       return send(res,500,{ok:false,error:'Server xatosi. Amal bajarilmadi.'});
     }
   });

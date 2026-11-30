@@ -1,10 +1,15 @@
 import {createEmptyState} from '../src/model.js';
 import {prepareState} from '../src/business.js';
-import {readBackup,MAX_BACKUP_BYTES} from '../src/backup.js';
+import {readBackup,SERVER_LIMITS} from '../src/backup.js';
 import {transaction} from './db.js';
 import {runCommand,CommandError} from './commands.js';
 
 const OP_ID=/^[A-Za-z0-9_-]{8,100}$/;
+// The shop state keeps the newest history entries; older ones move to the audit_archive
+// table so every save and every download stays small. Backups still carry all of it.
+export const AUDIT_KEEP=1000;
+// Retried commands are recognised for this long; older idempotency records are removed.
+const OPERATION_DAYS=90,PRUNE_EVERY=500;
 
 // The single place where shop records change. Commands run one at a time (this
 // process is the only writer and SQLite calls are synchronous), inside one
@@ -12,11 +17,33 @@ const OP_ID=/^[A-Za-z0-9_-]{8,100}$/;
 // command succeeds and the result still passes the same checks as a backup file.
 export class Store{
   constructor(db,{now=()=>new Date(),validate=true,onWarning=()=>{}}={}){
-    this.db=db;this.now=now;this.validate=validate;this.onWarning=onWarning;
+    this.db=db;this.now=now;this.validate=validate;this.onWarning=onWarning;this.writes=0;
     if(!db.prepare('SELECT 1 FROM app_state WHERE id=1').get()){
       const state=prepareState(createEmptyState());
       db.prepare('INSERT INTO app_state(id,version,json,updated_at) VALUES(1,0,?,?)').run(JSON.stringify(state),now().toISOString());
     }
+    this.prune();
+  }
+
+  // The whole shop including archived history: what a backup or export must contain.
+  fullState(){
+    const {version,state}=this.read();
+    const archived=this.db.prepare('SELECT json FROM audit_archive ORDER BY at DESC, id DESC').all().map(row=>JSON.parse(row.json));
+    const seen=new Set(state.audit.map(entry=>entry.id));
+    state.audit=[...state.audit,...archived.filter(entry=>!seen.has(entry.id))];
+    return {version,state};
+  }
+
+  prune(){
+    const cutoff=new Date(this.now().getTime()-OPERATION_DAYS*86400000).toISOString();
+    this.db.prepare('DELETE FROM operations WHERE created_at<?').run(cutoff);
+  }
+
+  archiveHistory(state){
+    if(state.audit.length<=AUDIT_KEEP)return;
+    const insert=this.db.prepare('INSERT OR IGNORE INTO audit_archive(id,at,json) VALUES(?,?,?)');
+    for(const entry of state.audit.slice(AUDIT_KEEP))insert.run(entry.id,entry.at||entry.date||'',JSON.stringify(entry));
+    state.audit.length=AUDIT_KEEP;
   }
 
   read(){
@@ -47,21 +74,24 @@ export class Store{
       const raw=fn(state);
       const result=raw===undefined?null:raw;
       if(source)for(let i=0;i<state.audit.length-historyBefore;i++)state.audit[i].via=source;
-      this.check(state);
-      const next=version+1,json=JSON.stringify(state);
+      this.archiveHistory(state);
+      const json=JSON.stringify(state);
+      this.check(json);
+      const next=version+1;
       this.db.prepare('UPDATE app_state SET version=?,json=?,updated_at=? WHERE id=1').run(next,json,this.now().toISOString());
       if(opId)this.db.prepare('INSERT INTO operations(op_id,actor,command,version,response,created_at) VALUES(?,?,?,?,?,?)')
         .run(opId,actor,command,next,JSON.stringify(result),this.now().toISOString());
+      if(++this.writes%PRUNE_EVERY===0)this.prune();
       return {result,version:next,replayed:false};
     });
   }
 
   // Fail closed: a command that would leave inconsistent records is rejected.
-  check(state){
+  // Takes the state or its JSON (the save path passes the JSON it is about to write).
+  check(input){
     if(!this.validate)return;
-    const raw=JSON.stringify(state);
-    if(Buffer.byteLength(raw)>=MAX_BACKUP_BYTES){this.onWarning('Holat hajmi tekshiruv chegarasidan oshdi; tekshiruv o‘tkazib yuborildi.');return;}
-    try{readBackup(raw);}catch(error){
+    const raw=typeof input==='string'?input:JSON.stringify(input);
+    try{readBackup(raw,SERVER_LIMITS);}catch(error){
       this.onWarning('Amal natijasi tekshiruvdan o‘tmadi: '+error.message);
       throw new CommandError('Amal hisob mosligini buzgani uchun bajarilmadi. Ma’lumotlar o‘zgarmadi.',409);
     }
