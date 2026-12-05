@@ -178,8 +178,6 @@ body.modal-open{overflow:hidden}
   .price-note{font-size:12px;line-height:1.7}
   .cart-bottom{padding:18px 16px;border-radius:0 0 15px 15px}
   .cart-note{font-size:11px;line-height:1.7;padding:10px}
-  .account-selector{font-size:13px;margin-top:14px}
-  .account-selector select{font-size:16px;min-height:48px;padding:10px}
   .cart-total{font-size:14px;flex-wrap:wrap}
   .cart-total b{font-size:27px;overflow-wrap:anywhere}
   .cart-footnote{font-size:12px;line-height:1.7}

@@ -67,7 +67,7 @@ test('movement corrections reconcile cash, debt and original employee attributio
   const before=JSON.stringify(s);assert.throws(()=>correctMovement(s,s.movements.at(-1).id,{amount:60000,account:'cash',note:'Oshib ketdi'},'aziz'));assert.equal(JSON.stringify(s),before);
 });
 test('sale correction restores lots and actual collected debt payments before booking a replacement',()=>{
-  const s=fresh(),p=product(s),sale=recordSale(s,[{productId:p.id,qty:2,price:40000}],'sardor',{account:'cash',received:30000,customer:'Ali',phone:'+998901234567',due:'2026-12-01',note:'Nasiya'});
+  const s=fresh(),p=product(s),sale=recordSale(s,[{productId:p.id,qty:2,price:40000}],'sardor',{account:'cash',received:30000,customer:'Ali',phone:'+998901234567',due:'2026-12-01',note:'Nasiya'},at);
   repayDebt(s,s.debts[0].id,10000,'cash','jasur','Qisman');const corrected=correctSale(s,sale.id,{items:[{productId:p.id,qty:1,price:35000}],received:35000,payment:'Naqd',note:'Bir dona qaytdi'},'sardor');
   assert.equal(stock(s.products[0]),9);assert.equal(accountBalances(s).cash,-200000+35000);assert.equal(all(s).revenue,35000);assert.equal(all(s).cogs,20000);assert.equal(s.debts[0].balance,0);assert.equal(corrected.corrects,sale.id);restore(s);
   const before=JSON.stringify(s);assert.throws(()=>correctSale(s,corrected.id,{items:[{productId:p.id,qty:500,price:35000}],received:35000,note:'Xato'},'sardor'));assert.equal(JSON.stringify(s),before);
