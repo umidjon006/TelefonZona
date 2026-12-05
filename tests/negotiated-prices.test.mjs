@@ -1,7 +1,8 @@
 import {makeSeed} from './fixtures.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {  checkout, refund, metrics, stock, inventoryValue, saleDiscount } from '../src/model.js';
+import {  checkout, refund, stock, inventoryValue } from '../src/model.js';
+import {metrics,saleDiscount} from './legacy-metrics.mjs';
 import { productsByCode, filterCatalog } from '../src/catalog.js';
 
 function fresh() {

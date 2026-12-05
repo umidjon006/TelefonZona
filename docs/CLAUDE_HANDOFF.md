@@ -596,7 +596,7 @@ bilan state arraylarini almashtirgani uchun ichma-ich atomar amaldan oldin oling
 object reference keyin eskirishi mumkin. Murakkab tuzatishda uni ID bilan qayta
 toping; `updateClosing`dagi misol va regressiya testiga qarang.
 
-`model.js`dagi `metrics` va `expectedCash` eski oddiy hisob yordamchilari/test
+`tests/legacy-metrics.mjs`dagi `metrics` va `expectedCash` (2026-12-05 da `model.js`dan ko‘chirilgan) eski oddiy hisob yordamchilari/test
 mosligi uchun bor. Zamonaviy UI hisobining manbai **`businessReport` va
 `accountBalances`**. Yangi services/reversal/rent/debt hisobini eski helperga ulab
 yuborish noto‘g‘ri natija berishi mumkin.

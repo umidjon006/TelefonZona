@@ -77,7 +77,7 @@ npm run server                  # http://127.0.0.1:4180, API + sahifa
 
 Yangi frontend modul qo‘shilsa `scripts/frontend-files.mjs` allowlisti (dev server
 ham, API server ham shundan foydalanadi), `sw.js` shell ro‘yxati va zarur bo‘lsa `package.json` syntax checklarini ham yangilang.
-`src/model.js`dagi eski `metrics`/`expectedCash` emas, yangi UI moliyasi uchun
+Eski `metrics`/`expectedCash`/`saleDiscount` endi faqat `tests/legacy-metrics.mjs`da (test tekshiruvi); UI moliyasi uchun
 `businessReport`/`accountBalances` ishlatiladi. Batafsil farq topshirish hujjatida.
 
 - GitHub: https://github.com/umidjon006/TelefonZona
