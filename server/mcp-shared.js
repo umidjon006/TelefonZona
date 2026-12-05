@@ -83,3 +83,20 @@ export function rejectUnknown(schema,value,path='args'){
     value.forEach((item,index)=>rejectUnknown(schema.items,item,`${path}[${index}]`));
   }
 }
+
+// Shared by several write tools: one list check, one day-end count, one new-product shape.
+export function itemList(args){
+  if(!Array.isArray(args.items)||!args.items.length||args.items.length>50)throw new ToolError('items: 1 tadan 50 tagacha qator bo‘lsin.');
+  return args.items;
+}
+export function dayCount(args){
+  const counted=exactInt(args.counted_cash,'counted_cash',{min:0,max:1e12}),left=exactInt(args.left_for_tomorrow,'left_for_tomorrow',{min:0,max:1e12});
+  if(left>counted)throw new ToolError('Ertangi qaytim sanalgan puldan oshmasin.');
+  if(typeof args.handover!=='boolean')throw new ToolError('handover true yoki false bo‘lsin (pul boshliqqa topshirildimi).');
+  return {actual:counted,float:left,handover:args.handover,note:exactText(args.note,'note',{max:300})};
+}
+// A new case group or other product, as the commands expect it.
+export function newProductData(create,{qty,cost,prices,limit,note}){
+  if(create.type==='case')return {mode:'groups',data:{brand:create.brand,model:create.model,audience:create.audience,material:create.material,owner:create.owner,min:limit??5,rows:[{quality:create.quality,qty,cost,price:prices.max,minPrice:prices.min}]}};
+  return {mode:'product',data:{name:create.name,variant:create.variant,brand:create.brand,category:create.category,quality:create.quality,owner:create.owner,qty,cost,price:prices.max,minPrice:prices.min,min:limit??5,note}};
+}

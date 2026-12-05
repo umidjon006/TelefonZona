@@ -102,6 +102,8 @@ export async function createApp({store,auth,config,log=()=>{},oauth=new OAuth(st
     }
   }
 
+  const bossOnly=actor=>{if(!isAdmin(actor))throw new HttpError('Bu amal faqat Otabek uchun.',403);};
+
   function identify(req){
     const token=parseCookies(req.headers.cookie)[COOKIE];
     const actor=auth.authenticate(token);
@@ -199,34 +201,34 @@ export async function createApp({store,auth,config,log=()=>{},oauth=new OAuth(st
       return send(res,200,{ok:true},{'Set-Cookie':clearCookie(req)});
     }
     if(route==='GET /api/accounts'){
-      if(!isAdmin(actor))throw new HttpError('Bu amal faqat Otabek uchun.',403);
+      bossOnly(actor);
       const {state}=store.read();
       return send(res,200,{accounts:auth.accounts().map(a=>({person:a.personId,name:people(state).find(p=>p.id===a.personId).name,username:a.username,hasPassword:a.hasPassword,mustChange:a.mustChange,disabled:a.disabled,lastLogin:a.lastLogin,devices:auth.sessionCount(a.personId)}))});
     }
     if(route==='POST /api/accounts/save'){
-      if(!isAdmin(actor))throw new HttpError('Bu amal faqat Otabek uchun.',403);
+      bossOnly(actor);
       await saveAccount(actor,await readJson(req),req);
       return send(res,200,{ok:true});
     }
     if(route==='GET /api/backup/status'){
-      if(!isAdmin(actor))throw new HttpError('Bu amal faqat Otabek uchun.',403);
+      bossOnly(actor);
       return send(res,200,{...(offsite?offsite.status():{configured:false,problems:[]}),stateBytes:stateBytes(),stateLimitBytes:64*1024*1024});
     }
     if(route==='POST /api/backup/offsite'){
-      if(!isAdmin(actor))throw new HttpError('Bu amal faqat Otabek uchun.',403);
+      bossOnly(actor);
       if(!offsite?.config.enabled)throw new HttpError('Tashqi zaxira sozlanmagan (docs/BACKUP-GOOGLE-DRIVE.md).',409);
       if(Date.now()-lastManualOffsite<120000)throw new HttpError('Hozirgina yuborildi. 2 daqiqadan keyin qayta urinib ko‘ring.',429);
       lastManualOffsite=Date.now();
       return send(res,200,await offsite.runOnce());
     }
     if(route==='GET /api/security/events'){
-      if(!isAdmin(actor))throw new HttpError('Bu amal faqat Otabek uchun.',403);
+      bossOnly(actor);
       const {state}=store.read();
       return send(res,200,{events:auth.events(80).map(e=>({at:e.at,person:e.person_id,personName:people(state).find(p=>p.id===e.person_id)?.name||null,username:e.username,event:e.event,ip:e.ip,agent:e.agent,detail:e.detail}))});
     }
     if(route==='POST /api/admin/password'){
       // Older name of "give someone a temporary password".
-      if(!isAdmin(actor))throw new HttpError('Bu amal faqat Otabek uchun.',403);
+      bossOnly(actor);
       const body=await readJson(req);
       await saveAccount(actor,{person:body.person,password:body.password},req);
       return send(res,200,{ok:true});
@@ -241,7 +243,7 @@ export async function createApp({store,auth,config,log=()=>{},oauth=new OAuth(st
       return send(res,200,{ok:true});
     }
     if(route==='GET /api/export'){
-      if(!isAdmin(actor))throw new HttpError('Bu amal faqat Otabek uchun.',403);
+      bossOnly(actor);
       const {state}=store.fullState();
       const stamp=localDate();
       const {buffer,headers}=encode(req,JSON.stringify(state,null,2),{'Content-Type':'application/json; charset=utf-8','Content-Disposition':`attachment; filename="telefonzona-nusxa-${stamp}.json"`});

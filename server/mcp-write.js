@@ -13,7 +13,7 @@ import {findPlainTwin,caseGroupMatches} from '../src/inventory-entry.js';
 import {normalizeSearch} from '../src/catalog.js';
 import {runCommand,CommandError} from '../src/commands.js';
 import {computeEffects,digestOf,describe,publicEffects,som,group} from './effects.js';
-import {ToolError,exactInt,exactText,exactEnum,adminOnly,context,rejectUnknown} from './mcp-shared.js';
+import {ToolError,exactInt,exactText,exactEnum,adminOnly,context,rejectUnknown,itemList,dayCount,newProductData} from './mcp-shared.js';
 import {buildManageTools} from './mcp-manage.js';
 
 const TTL_MS=15*60*1000,HOURLY_LIMIT=60,PAYMENTS=['Naqd','Karta','O‘tkazma'];
@@ -93,8 +93,8 @@ function planStockReceipt(ctx,args){
       if(average&&(cost>average*1.5||cost<average*0.5))warnings.push(`${at}: tannarx ${som(cost)} avvalgi o‘rtacha tannarx ${som(average)} dan juda farq qiladi. Raqamni tekshiring.`);
     }else{
       if(!prices)throw new ToolError(`${at}: yangi mahsulot uchun price_min va price_max kerak.`);
-      if(create.type==='case')commands.push({command:'product.groups',args:{data:{brand:create.brand,model:create.model,audience:create.audience,material:create.material,owner:create.owner,min:limit??5,rows:[{quality:create.quality,qty,cost,price:prices.max,minPrice:prices.min}]}}});
-      else commands.push({command:'product.register',args:{data:{name:create.name,variant:create.variant,brand:create.brand,category:create.category,quality:create.quality,owner:create.owner,qty,cost,price:prices.max,minPrice:prices.min,min:limit??5,note}}});
+      const made=newProductData(create,{qty,cost,prices,limit,note});
+      commands.push({command:made.mode==='groups'?'product.groups':'product.register',args:{data:made.data}});
     }
     if(prices&&prices.max<cost)warnings.push(`${at}: yuqori sotish narxi tannarxdan past: zarar bilan sotiladi.`);
     else if(prices&&prices.min<cost)warnings.push(`${at}: eng kam sotish narxi tannarxdan past.`);
@@ -104,7 +104,7 @@ function planStockReceipt(ctx,args){
 }
 
 function planSale(ctx,args){
-  if(!Array.isArray(args.items)||!args.items.length||args.items.length>50)throw new ToolError('items: 1 tadan 50 tagacha qator bo‘lsin.');
+  itemList(args);
   const payment=args.payment===undefined?'Naqd':exactEnum(args.payment,'payment',PAYMENTS);
   const seen=new Set(),warnings=[],cart=args.items.map((raw,index)=>{
     const at=`items[${index}]`;object(raw,at);
@@ -176,12 +176,10 @@ function planRentPayment(ctx,args){
 }
 function planDayClose(ctx,args){
   adminOnly(ctx);
-  const counted=exactInt(args.counted_cash,'counted_cash',{min:0,max:1e12}),left=exactInt(args.left_for_tomorrow,'left_for_tomorrow',{min:0,max:1e12});
-  if(left>counted)throw new ToolError('Ertangi qaytim sanalgan puldan oshmasin.');
-  if(typeof args.handover!=='boolean')throw new ToolError('handover true yoki false bo‘lsin (pul boshliqqa topshirildimi).');
+  const data=dayCount(args),counted=data.actual;
   const expected=accountBalances(structuredClone(ctx.state))[CASH_ACCOUNT];
   const warnings=counted!==expected?[`Sanalgan pul hisobdagi ${som(expected)} dan ${som(Math.abs(counted-expected))} ${counted>expected?'ko‘p':'kam'}. Farq alohida saqlanadi, daromad yoki xarajat deb yashirilmaydi.`]:[];
-  return {commands:[{command:'closing.close',args:{data:{actual:counted,float:left,handover:args.handover,note:exactText(args.note,'note',{max:300})}}}],warnings};
+  return {commands:[{command:'closing.close',args:{data}}],warnings};
 }
 function planLimit(ctx,args){
   const product=findSku(ctx,args.sku,'');

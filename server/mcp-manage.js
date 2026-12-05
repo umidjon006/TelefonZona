@@ -5,7 +5,7 @@ import {catalog} from '../src/admin.js';
 import {PERMISSIONS,people,isAdmin} from '../src/access.js';
 import {AUDIENCES,localDate} from '../src/business.js';
 import {saleTotal,stockLimit,CASH_ACCOUNT} from '../src/model.js';
-import {ToolError,exactInt,exactText,exactEnum,adminOnly} from './mcp-shared.js';
+import {ToolError,exactInt,exactText,exactEnum,adminOnly,itemList,dayCount,newProductData} from './mcp-shared.js';
 import {som} from './effects.js';
 
 export function buildManageTools(h){
@@ -37,7 +37,7 @@ export function buildManageTools(h){
      plan(ctx,args){
        const id=receipt(args.receipt),sale=ctx.state.sales.find(s=>s.id===id);
        if(!sale||sale.returned)throw new ToolError('Faol chek topilmadi.');
-       if(!Array.isArray(args.items)||!args.items.length||args.items.length>50)throw new ToolError('items: 1 tadan 50 tagacha qator bo‘lsin.');
+       itemList(args);
        const seen=new Set(),items=[];
        args.items.forEach((raw,index)=>{
          const at=`items[${index}]`;object(raw,at);
@@ -158,10 +158,7 @@ export function buildManageTools(h){
      schema:()=>obj(['closing_id','counted_cash','left_for_tomorrow','handover','note'],{closing_id:ID,counted_cash:money('Cash actually counted.',0),left_for_tomorrow:money('Left in the box for tomorrow.',0),handover:{type:'boolean'},note:REASON}),
      plan(ctx,args){
        adminOnly(ctx);const c=need(ctx.state.closings,args.closing_id,'closing_id',x=>!x.cancelledAt);
-       const counted=exactInt(args.counted_cash,'counted_cash',{min:0,max:1e12}),left=exactInt(args.left_for_tomorrow,'left_for_tomorrow',{min:0,max:1e12});
-       if(left>counted)throw new ToolError('Ertangi qaytim sanalgan puldan oshmasin.');
-       if(typeof args.handover!=='boolean')throw new ToolError('handover true yoki false bo‘lsin.');
-       return plan('closing.update',{id:c.id,data:{actual:counted,float:left,handover:args.handover,note:exactText(args.note,'note',{max:300})}});
+       return plan('closing.update',{id:c.id,data:dayCount(args)});
      }},
     {name:'prepare_closing_removal',title:'Prepare: cancel a day-end count (boss)',
      description:'Boss only. Cancel a day-end count and any cash handover recorded with it.',
@@ -243,8 +240,7 @@ export function buildManageTools(h){
        const prices=priceRange(args,'narx',{required:true}),limit=exactInt(args.low_stock_limit,'low_stock_limit',{min:0,max:100000,optional:true});
        const {product,create}=newProductSpec(ctx,args.new_product,'new_product',catalog(ctx.state));
        if(product)throw new ToolError(`Bu mahsulot ro‘yxatda bor (${product.sku}); topshiriq qatoriga mavjud mahsulotni biriktirib bo‘lmaydi. prepare_stock_receipt bilan kirim qiling, so‘ng topshiriqni boshliq bekor qiladi.`);
-       if(create.type==='case')return plan('intake.receive',{...base,mode:'groups',data:{brand:create.brand,model:create.model,audience:create.audience,material:create.material,owner:create.owner,min:limit??5,rows:[{quality:create.quality,qty,cost,price:prices.max,minPrice:prices.min}]}});
-       return plan('intake.receive',{...base,mode:'product',data:{name:create.name,variant:create.variant,brand:create.brand,category:create.category,quality:create.quality,owner:create.owner,qty,cost,price:prices.max,minPrice:prices.min,min:limit??5,note:note||`${code} · qabul qilindi`}});
+       return plan('intake.receive',{...base,...newProductData(create,{qty,cost,prices,limit,note:note||`${code} · qabul qilindi`})});
      }},
   ];
 }

@@ -227,6 +227,14 @@ test('receipt tasks: reassign, cancel and receive goods line by line, including 
   await change(ctx,token,'prepare_receipt_task_change',{task:open.code,action:'cancel',reason:'Yuk kelmadi'});
   assert.equal(state(ctx).intakes.at(-1).status,'cancelled');
   await refused(ctx,seller,'prepare_receipt_task_change',{task:open.code,action:'cancel',reason:'x'},/faqat Otabek/);
+  // a line that becomes a new plain product (not a case group)
+  await change(ctx,token,'prepare_receipt_task',{worker:'sardor',lines:[{what:'Yangi adapter',qty:3}]});
+  const plain=(await tool(ctx,token,'list_receipt_tasks')).data.tasks.find(t=>t.lines[0].what==='Yangi adapter');
+  const made=await change(ctx,seller,'prepare_receipt_task_receive',{task:plain.code,line:1,qty:3,unit_cost:40000,price_min:55000,price_max:70000,new_product:{...CABLE,name:'Adapter 20W',variant:'USB-C',category:'Quvvatlagichlar',owner:'sardor'}});
+  assert.equal(made.prepared.effects.stock[0].is_new,true);
+  const adapter=state(ctx).products.find(p=>p.name==='Adapter 20W');
+  assert.equal(adapter.owner,'sardor');assert.equal(adapter.lots[0].cost,40000);assert.equal(adapter.price,70000);assert.equal(adapter.minPrice,55000);
+  assert.match(state(ctx).purchases.at(-1).note,/qabul qilindi/);
 }));
 
 test('what a seller’s Claude can look up is limited to what that seller may see',async()=>withServer(async ctx=>{

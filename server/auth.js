@@ -104,8 +104,7 @@ export class Auth{
       this.db.prepare(`INSERT INTO accounts(person_id,password_hash,failed,locked_until,created_at,updated_at,username,must_change,disabled) VALUES(?,?,0,0,?,?,?,?,0)
         ON CONFLICT(person_id) DO UPDATE SET password_hash=excluded.password_hash,failed=0,locked_until=0,updated_at=excluded.updated_at,username=excluded.username,must_change=excluded.must_change`)
         .run(personId,hash,stamp,stamp,name,temporary?1:0);
-      this.db.prepare('DELETE FROM sessions WHERE person_id=?').run(personId);
-      this.db.prepare('DELETE FROM oauth_tokens WHERE person_id=?').run(personId);
+      this.revokeAll(personId);
     });
     this.record(existing?(temporary?'password_reset':'password_set'):'account_created',{personId,username:name,ip,detail:`by ${by}`});
     return {username:name};
@@ -126,8 +125,7 @@ export class Auth{
     transaction(this.db,()=>{
       this.db.prepare('UPDATE accounts SET disabled=?,updated_at=? WHERE person_id=?').run(disabled?1:0,new Date(this.now()).toISOString(),personId);
       if(disabled){
-        this.db.prepare('DELETE FROM sessions WHERE person_id=?').run(personId);
-        this.db.prepare('DELETE FROM oauth_tokens WHERE person_id=?').run(personId);
+        this.revokeAll(personId);
       }
     });
     this.record(disabled?'account_disabled':'account_enabled',{personId,ip,detail:`by ${by}`});
@@ -148,8 +146,7 @@ export class Auth{
     const hash=await hashPassword(next),stamp=new Date(this.now()).toISOString();
     transaction(this.db,()=>{
       this.db.prepare('UPDATE accounts SET password_hash=?,must_change=0,failed=0,locked_until=0,updated_at=? WHERE person_id=?').run(hash,stamp,personId);
-      this.db.prepare('DELETE FROM sessions WHERE person_id=?').run(personId);
-      this.db.prepare('DELETE FROM oauth_tokens WHERE person_id=?').run(personId);
+      this.revokeAll(personId);
     });
     this.record('password_changed',{personId,username:row.username,ip,agent});
     return this.createSession(personId,agent);
