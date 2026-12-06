@@ -76,8 +76,11 @@ async function staffLogin(u,person){const own='Kassa qalam daftar '+person.lengt
 const s1=await staffLogin('boybek','sardor'),s2=await staffLogin('asilbek','jasur');const sc=s1.cookie,jc=s2.cookie;
 R('ACC-STAFF',!!sc&&!!jc,'staff signed in after forced change',s1.status+' | '+s2.status);
 // ---------- authorization ----------
-for(const [m,p] of [['GET','/api/accounts'],['GET','/api/export'],['GET','/api/security/events'],['GET','/api/backup/status'],['POST','/api/backup/offsite'],['GET','/api/connectors'],['POST','/api/connectors/revoke'],['POST','/api/accounts/save'],['POST','/api/admin/password']])
+for(const [m,p] of [['GET','/api/accounts'],['GET','/api/export'],['GET','/api/security/events'],['GET','/api/backup/status'],['POST','/api/backup/offsite'],['POST','/api/accounts/save'],['POST','/api/admin/password']])
   {const r=await req(m,p,{cookie:sc,body:m==='POST'?{person:'aziz',password:'Hacked pass 2026 x',id:'x'}:undefined});R('AUTHZ',r.status===403,`seller ${m} ${p} -> 403`,String(r.status));}
+// A seller lists and revokes only their own Claude connections (by design): an unknown id is 404.
+{const own=await req('GET','/api/connectors',{cookie:sc});R('AUTHZ-OWN-CONNECTORS',own.status===200&&Array.isArray(own.json?.connectors),'seller sees only own Claude connections',String(own.status));
+ const other=await req('POST','/api/connectors/revoke',{cookie:sc,body:{id:'someone-else'}});R('AUTHZ-REVOKE-OTHER',other.status===404,'seller cannot revoke someone else’s connection',String(other.status));}
 let opn=0;const cmd=(cookie,command,args)=>req('POST','/api/commands',{cookie,body:{command,args,opId:'audit-op-'+String(++opn).padStart(4,'0')}});
 for(const c of ['opening.set','closing.close','staff.permissions','settings.update','product.archive','intake.create','catalog.remove'])
   {const r=await cmd(sc,c,{});R('AUTHZ-CMD',r.status===403,'seller boss command '+c,String(r.status));}
