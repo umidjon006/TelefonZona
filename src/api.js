@@ -32,9 +32,10 @@ export const api={
   login:(username,password)=>request('POST','/api/login',{username,password}),
   logout:()=>request('POST','/api/logout',{}),
   me:()=>request('GET','/api/me'),
-  // Without `since` the full snapshot is returned; with it, {unchanged:true} if nothing changed.
+  // Without `since` the full snapshot is returned; with it, {unchanged:true} if nothing changed,
+  // or only the records that changed since that version ({delta}) when the server still knows them.
   state:since=>request('GET','/api/state'+(since===undefined?'':'?since='+encodeURIComponent(since))),
-  command:(command,args,opId)=>request('POST','/api/commands',{command,args,opId}),
+  command:(command,args,opId,since)=>request('POST','/api/commands',{command,args,opId,...(since>=0?{since}:{})}),
   receipt:id=>request('GET','/api/receipts/'+encodeURIComponent(id)),
   changePassword:(current,next)=>request('POST','/api/password',{current,next}),
   accounts:()=>request('GET','/api/accounts'),

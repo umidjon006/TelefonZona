@@ -54,7 +54,9 @@ export function saveStaffPermissions(state,personId,name,permissions,actor){
   prepareAdmin(state);
   const person=state.settings.people.find(p=>p.id===personId);
   person.name=value;person.initials=value.slice(0,2).toLocaleUpperCase();
-  state.settings.permissions[personId]=Object.fromEntries(PERMISSIONS.map(p=>[p.id,permissions[p.id]??false]));
+  // A switch that is not mentioned keeps its current value (the app's form always sends all of them).
+  const current=Object.fromEntries(PERMISSIONS.map(p=>[p.id,can(state,personId,p.id)]));
+  state.settings.permissions[personId]=Object.fromEntries(PERMISSIONS.map(p=>[p.id,permissions[p.id]??current[p.id]]));
   log(state,actor,value+' ismi va amallar ruxsatlari yangilandi');
 }
 

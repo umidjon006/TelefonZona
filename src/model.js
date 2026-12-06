@@ -32,7 +32,7 @@ export function log(s,actor,text){s.audit.unshift({id:uid(),at:new Date().toISOS
 export function checkout(s,cart,seller,payment){
 requirePermission(s,seller,'sell');
 if(!USERS.some(u=>u.id===seller)||!['Naqd','Karta','O‘tkazma'].includes(payment)||!cart.length)throw Error('Sotuv ma’lumotlari to‘liq emas.');
-if(new Set(cart.map(i=>i.productId)).size!==cart.length)throw Error('Takrorlangan mahsulot.');
+if(new Set(cart.map(i=>i.productId)).size!==cart.length)throw Error('Bir mahsulot savatda ikki marta turibdi: sonini bitta qatorga yozing.');
 for(const row of cart){const p=s.products.find(p=>p.id===row.productId);if(!p||p.archivedAt||!Number.isInteger(row.qty)||row.qty<1||row.qty>stock(p)||!Number.isSafeInteger(row.price)||row.price<0)throw Error('Mahsulot soni yoki narxini tekshiring.');}
 const items=cart.map(row=>{const p=s.products.find(p=>p.id===row.productId);let left=row.qty,alloc=[];for(const l of p.lots){const q=Math.min(l.qty,left);if(q){alloc.push({lotId:l.id,qty:q,cost:l.cost});l.qty-=q;left-=q;}if(!left)break;}const c=alloc.reduce((a,l)=>a+l.qty*l.cost,0);return {...row,name:p.name,variant:p.variant,brand:p.brand,model:p.model,sku:p.sku,quality:p.quality,qualityLabel:p.qualityLabel,audience:p.audience,material:p.material,grouped:p.grouped,minPrice:p.minPrice??p.price,listPrice:p.price,owner:p.owner,cost:c,alloc,commission:0}});
 const sale={operationId:uid(),at:new Date().toISOString(),id:'S-'+(1001+s.sales.length),date:currentDate(),time:new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Tashkent'}),seller,payment,items,returned:false};s.sales.push(sale);log(s,seller,`${sale.id} · ${saleTotal(sale).toLocaleString('en-US')} so‘mlik sotuv`);return sale;

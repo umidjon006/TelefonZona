@@ -94,11 +94,11 @@ export async function createApp({store,auth,config,log=()=>{},oauth=new OAuth(st
 
   // Cookies alone must never authorise a write coming from another site.
   function assertSameSite(req){
-    if(req.headers['x-tz-client']!=='web')throw new HttpError('So‘rov rad etildi.',403);
+    if(req.headers['x-tz-client']!=='web')throw new HttpError('So‘rov rad etildi. Sahifani yangilab, qayta urinib ko‘ring.',403);
     const origin=req.headers.origin;
     if(origin&&origin!=='null'){
-      let host;try{host=new URL(origin).host;}catch{throw new HttpError('So‘rov rad etildi.',403);}
-      if(host!==req.headers.host&&!config.allowedOrigins.includes(origin))throw new HttpError('So‘rov rad etildi.',403);
+      let host;try{host=new URL(origin).host;}catch{throw new HttpError('So‘rov rad etildi. Sahifani yangilab, qayta urinib ko‘ring.',403);}
+      if(host!==req.headers.host&&!config.allowedOrigins.includes(origin))throw new HttpError('So‘rov rad etildi. Sahifani yangilab, qayta urinib ko‘ring.',403);
     }
   }
 
@@ -114,7 +114,29 @@ export async function createApp({store,auth,config,log=()=>{},oauth=new OAuth(st
     return {actor,token,mustChange:account.mustChange};
   }
 
-  const snapshot=(actor)=>{
+  const isKeyed=value=>Array.isArray(value)&&value.every(item=>item&&typeof item==='object'&&typeof item.id==='string');
+  // What changed since the phone's version, filtered exactly like a full view (viewFor on just the
+  // touched records). Null when only a full snapshot is safe: unknown history, or settings changed
+  // (permissions decide what a person may see at all).
+  const changesFor=(actor,since)=>{
+    const steps=store.changesSince(since);
+    if(!steps||steps.some(step=>step.delta.settings))return null;
+    const {version,state}=store.read();
+    const touched={},replaced=new Set();
+    for(const {delta} of steps)for(const [key,change] of Object.entries(delta)){
+      if(change.replace){replaced.add(key);continue;}
+      touched[key]||=new Set();for(const id of [...change.a,...change.c])touched[key].add(id);
+    }
+    const slim={...state};
+    for(const [key,value] of Object.entries(state))if(isKeyed(value))slim[key]=touched[key]?value.filter(item=>touched[key].has(item.id)):[];
+    const view=viewFor(slim,actor,version),records={};
+    for(const key of Object.keys(touched))if(Array.isArray(view[key]))records[key]=view[key];
+    const values={};
+    if(replaced.size){const full=viewFor(state,actor,version);for(const key of replaced)values[key]=full[key];}
+    return {version,since,delta:{steps:steps.map(step=>step.delta),records,values},reminders:[...storageReminders(actor),...remindersFor(state,actor)]};
+  };
+  const snapshot=(actor,since)=>{
+    if(since!==undefined){const changes=changesFor(actor,since);if(changes)return changes;}
     const {version,state}=store.read();
     return {version,view:viewFor(state,actor,version),reminders:[...storageReminders(actor),...remindersFor(state,actor)]};
   };
@@ -172,7 +194,7 @@ export async function createApp({store,auth,config,log=()=>{},oauth=new OAuth(st
     if(route==='GET /api/state'){
       const since=url.searchParams.get('since');
       if(since!==null&&Number(since)===store.version())return send(res,200,{unchanged:true,version:store.version()});
-      return send(res,200,{...snapshot(actor)});
+      return send(res,200,snapshot(actor,since===null?undefined:Number(since)));
     }
     if(req.method==='GET'&&url.pathname.startsWith('/api/receipts/')){
       let id;try{id=decodeURIComponent(url.pathname.slice('/api/receipts/'.length));}catch{throw new HttpError('Chek raqami noto‘g‘ri.',400);}
@@ -189,7 +211,7 @@ export async function createApp({store,auth,config,log=()=>{},oauth=new OAuth(st
       const body=await readJson(req);
       if(typeof body.command!=='string')throw new HttpError('Amal nomi kerak.',400);
       const outcome=store.execute({actor,command:body.command,args:body.args??{},opId:body.opId});
-      return send(res,200,{ok:true,result:outcome.result,replayed:outcome.replayed,...snapshot(actor)});
+      return send(res,200,{ok:true,result:outcome.result,replayed:outcome.replayed,...snapshot(actor,Number.isSafeInteger(body.since)?body.since:undefined)});
     }
     if(route==='POST /api/password'){
       const body=await readJson(req);

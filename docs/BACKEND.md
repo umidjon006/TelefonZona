@@ -243,3 +243,23 @@ To‘liq audit va tuzatish hisoboti: [AUDIT/](../AUDIT/00_EXECUTIVE_SUMMARY.md),
 - **Tannarx:** sotuvchiga faqat o‘zi egasi bo‘lgan mahsulot partiyalarining tannarxi yuboriladi.
   Claude connector’da ham shunday (`costOf`). Otabek hammasini ko‘radi.
 - **Loglar:** oddiy xabarlar stdout’ga, xatolar stderr’ga yoziladi.
+
+## Tezlik: faqat o‘zgarishlar yuboriladi (2026-12-06)
+
+- `Store` har saqlashda qaysi yozuvlar qo‘shilgani, o‘zgargani yoki o‘chirilganini
+  (`server/delta.js`) xotirada oxirgi 500 versiya uchun saqlaydi.
+- `GET /api/state?since=N` va `POST /api/commands` (`since` bilan) butun holat o‘rniga
+  `{since, delta:{steps, records, values}}` qaytaradi. Yozuvlar `viewFor` orqali o‘tadi, ya’ni
+  xodim faqat o‘ziga ruxsat etilganini oladi.
+- Brauzer ularni `src/sync.js` bilan o‘z nusxasiga qo‘shadi. Aniq qo‘shib bo‘lmasa
+  (ruxsat/sozlama o‘zgarsa, server qayta ishga tushsa, CLI bilan tiklansa, yozuv ko‘rinishi
+  o‘zgarsa) to‘liq holat olinadi.
+- `tests/sync.test.mjs` har xil amallardan keyin uchala telefon nusxasi to‘liq yuklash bilan
+  aynan bir xil ekanini tekshiradi.
+- O‘lchov (3 000 savdo, 400 mahsulot): bitta sotuvdan keyin telefon 2,9 KB oladi, avval 4,4 MB edi.
+- Uzun ro‘yxatlar (Mahsulotlar, Kirim va chiqim, Xodimlar jadvali) avval 60 tadan ko‘rsatiladi,
+  «Yana ko‘rsatish» bilan ko‘payadi. Qidiruv va filtrlar butun ro‘yxat bo‘yicha ishlaydi.
+- `staff.permissions` buyrug‘ida ko‘rsatilmagan ruxsat endi avvalgi qiymatida qoladi
+  (ilova formasi baribir hammasini yuboradi).
+- Rad etilgan amaldan keyin (409/422) ekran darhol yangilanadi, ruxsat xabari esa qaysi
+  ruxsat yetishmayotganini aytadi.

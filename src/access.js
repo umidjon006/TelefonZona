@@ -37,7 +37,8 @@ export function can(state,actor,permission){
   return value===undefined?definition.default:value===true;
 }
 export function requirePermission(state,actor,permission){
-  if(!can(state,actor,permission))throw Error('Bu amal uchun Otabek ruxsati kerak.');
+  // Says which switch is off, so the seller knows what to ask Otabek for.
+  if(!can(state,actor,permission)){const label=PERMISSIONS.find(p=>p.id===permission)?.label.split(' · ')[0];throw Error(label?`«${label}» uchun Otabek ruxsati kerak (Boshqaruv → Xodimlar va ruxsatlar).`:'Bu amal uchun Otabek ruxsati kerak.');}
 }
 export function ensureAccess(state){
   state.settings ||= {};

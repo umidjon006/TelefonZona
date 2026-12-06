@@ -3,6 +3,7 @@ import {prepareState} from '../src/business.js';
 import {readBackup,SERVER_LIMITS} from '../src/backup.js';
 import {transaction} from './db.js';
 import {runCommand,CommandError} from './commands.js';
+import {indexState,diffState} from './delta.js';
 
 const OP_ID=/^[A-Za-z0-9_-]{8,100}$/;
 // The shop state keeps the newest history entries; older ones move to the audit_archive
@@ -10,6 +11,8 @@ const OP_ID=/^[A-Za-z0-9_-]{8,100}$/;
 export const AUDIT_KEEP=1000;
 // Retried commands are recognised for this long; older idempotency records are removed.
 const OPERATION_DAYS=90,PRUNE_EVERY=500;
+// Record-level changes of the latest saves, kept in memory so phones can catch up cheaply.
+const CHANGES_KEEP=500;
 
 // The single place where shop records change. Commands run one at a time (this
 // process is the only writer and SQLite calls are synchronous), inside one
@@ -17,7 +20,7 @@ const OPERATION_DAYS=90,PRUNE_EVERY=500;
 // command succeeds and the result still passes the same checks as a backup file.
 export class Store{
   constructor(db,{now=()=>new Date(),validate=true,onWarning=()=>{}}={}){
-    this.db=db;this.now=now;this.validate=validate;this.onWarning=onWarning;this.writes=0;
+    this.db=db;this.now=now;this.validate=validate;this.onWarning=onWarning;this.writes=0;this.index=null;this.changes=[];
     if(!db.prepare('SELECT 1 FROM app_state WHERE id=1').get()){
       const state=prepareState(createEmptyState());
       db.prepare('INSERT INTO app_state(id,version,json,updated_at) VALUES(1,0,?,?)').run(JSON.stringify(state),now().toISOString());
@@ -61,7 +64,8 @@ export class Store{
   // fn may also write to other tables on this connection; they are part of the same transaction.
   transact({actor,command,opId,source=null},fn){
     if(opId!==undefined&&!OP_ID.test(opId))throw new CommandError('Amal raqami noto‘g‘ri.',400);
-    return transaction(this.db,()=>{
+    let saved=null;
+    const outcome=transaction(this.db,()=>{
       if(opId){
         const done=this.db.prepare('SELECT actor,command,version,response FROM operations WHERE op_id=?').get(opId);
         if(done){
@@ -70,6 +74,7 @@ export class Store{
         }
       }
       const {version,state}=this.read();
+      const before=this.index?.version===version?this.index.data:indexState(state);
       const historyBefore=state.audit.length;
       const raw=fn(state);
       const result=raw===undefined?null:raw;
@@ -82,8 +87,27 @@ export class Store{
       if(opId)this.db.prepare('INSERT INTO operations(op_id,actor,command,version,response,created_at) VALUES(?,?,?,?,?,?)')
         .run(opId,actor,command,next,JSON.stringify(result),this.now().toISOString());
       if(++this.writes%PRUNE_EVERY===0)this.prune();
+      saved={version:next,...diffState(before,state)};
       return {result,version:next,replayed:false};
     });
+    // Only a committed save is remembered.
+    if(saved){
+      this.index={version:saved.version,data:saved.after};
+      this.changes.push({version:saved.version,delta:saved.delta});
+      if(this.changes.length>CHANGES_KEEP)this.changes.splice(0,this.changes.length-CHANGES_KEEP);
+    }
+    return outcome;
+  }
+
+  // The changes from version `since` to now, one step per save, or null when they are not all
+  // known here (a restart, a restore from the command line, or too long ago).
+  changesSince(since){
+    const current=this.version();
+    if(!Number.isSafeInteger(since)||since<0||since>current)return null;
+    if(since===current)return [];
+    const steps=this.changes.filter(change=>change.version>since);
+    if(steps.length!==current-since||steps.some((change,i)=>change.version!==since+i+1))return null;
+    return steps;
   }
 
   // Fail closed: a command that would leave inconsistent records is rejected.

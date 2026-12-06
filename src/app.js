@@ -15,6 +15,7 @@ import {api,isServerPage} from './api.js';
 import {entriesByWorker,intakeRemaining} from './intake.js';
 import {remindersFor} from './reminders.js';
 import {modelsFor} from './phone-models.js';
+import {applyDelta} from './sync.js';
 
 // Web fonts load after the first paint: text shows at once in the fallback font and
 // switches when the fonts arrive, so a slow connection to Google never blocks the app.
@@ -35,6 +36,9 @@ catch {loadFailed=Boolean(storedRaw);state=prepareState(createEmptyState());}
 let TODAY=localDate();
 let user='aziz',page='dashboard',period='month',owner='all',query='',category='all';
 let brand='all',series='all',quality='all',audience='all',material='all',employee='all',salesIndex=0,catalogOwner='all';
+// Long lists show 60 rows at first and grow by 60 on «Yana ko‘rsatish»; any new search, filter or page starts over.
+const LIST_STEP=60;let limits={};
+function limited(key,rows){const n=limits[key]||LIST_STEP;return {rows:rows.slice(0,n),more:rows.length>n?`<div class="table-foot"><span>${n} / ${rows.length} ta ko‘rsatildi</span>${button('Yana ko‘rsatish','show-more','arrow','compact secondary',`data-key="${key}"`)}</div>`:''};}
 let renderedPage=null;
 let cart=[],modal=false,online=navigator.onLine;
 let session=null,serverVersion=-1,lastReminders=[],intakeContext=null,pollTimer=null,polling=false,needsRender=false,lastFull=0;
@@ -77,9 +81,16 @@ function mutate(fn){
   state=draft;return result;
 }
 const newOpId=()=>('op-'+uid()+'-'+Date.now().toString(36)).replace(/[^A-Za-z0-9_-]/g,'').slice(0,100);
+// A full snapshot replaces the copy; a delta (only changed records) is applied on top of it.
+// A delta that does not fit this copy exactly asks for a full snapshot on the next poll.
 function applySnapshot(snapshot){
   if(snapshot.version<serverVersion)return false;
-  serverVersion=snapshot.version;lastFull=Date.now();state=prepareState(snapshot.view);lastReminders=snapshot.reminders||[];return true;
+  if(snapshot.delta){
+    const next=snapshot.since===serverVersion?applyDelta(state,snapshot.delta):null;
+    if(!next){lastFull=0;return false;}
+    state=prepareState(next);
+  }else{state=prepareState(snapshot.view);lastFull=Date.now();}
+  serverVersion=snapshot.version;lastReminders=snapshot.reminders||[];return true;
 }
 // One entry point for every change: the server in server mode, this browser's copy otherwise.
 // A form keeps its operation id until the server answers, so a retry after a lost reply is never applied twice.
@@ -87,12 +98,15 @@ async function act(command,args={},form=null){
   if(!SERVER_MODE)return mutate(d=>runCommand(d,command,args,user));
   const opId=form?(form.dataset.opId||=newOpId()):newOpId();
   try{
-    const response=await api.command(command,args,opId);
+    const response=await api.command(command,args,opId,serverVersion);
     if(form)delete form.dataset.opId;
-    applySnapshot(response);
+    if(!applySnapshot(response))void poll(true);
     return response.result;
   }catch(error){
     if(form&&error.status>0)delete form.dataset.opId;
+    // Refused because the shop changed on another phone (stock sold, debt paid): show the latest
+    // numbers at once, so the message and the screen agree.
+    if(error.status>=409&&error.status<500)void poll(true);
     throw error;
   }
 }
@@ -284,8 +298,8 @@ function lowStockPage() {
     </article>`).join('')||empty(emptyTitle,emptyCopy)}</div></section>`;
 }
 function inventory(){
-  const rows=visibleProducts(),value=inventoryValue(state.products);
-  return heading('Mahsulotlar','Model → kim uchun → g‘ilof turi → sifat. Rang va naqshlar birga sanaladi.',allowed('products')&&allowed('stock')?button('G‘iloflarni tez kiritish','case-groups')+button('Boshqa mahsulot','new-product','plus','secondary'):'')+`<div class="inventory-summary"><span><b>${activeProducts().length}</b> guruh</span><span><b>${activeProducts().reduce((s,p)=>s+stock(p),0)}</b> dona omborda</span><span class="amber"><b>${activeProducts().filter(isLowStock).length}</b> kam qolgan</span></div>${boss()?`<div class="inventory-values"><div><span>Ombordagi mahsulot tannarxi</span><b>${money(value.cost)} <small>so‘m</small></b></div><div><span>Yuqori narx bo‘yicha qiymati</span><b>${money(value.retail)} <small>so‘m</small></b></div><p>Sotilmagan zaxira foydadan ayrilmaydi.</p></div>`:''}<section class="panel inventory-panel">${catalogFilters()}<div class="list-toolbar">${button('Kam qoldiqlar','lowstock','alert','secondary')}${boss()?button('Kirimlar tarixi','purchase-history','download','secondary')+button('Nuqsonlar tarixi','defect-history','alert','secondary'):''}${button('CSV','export-products','download','secondary')}</div><div class="table-scroll"><table class="inventory-records"><thead><tr><th>MAHSULOT GURUHI</th><th>EGASI</th><th>NARX ORALIG‘I</th><th>QOLDIQ</th><th>AMALLAR</th></tr></thead><tbody>${rows.map(p=>`<tr><td><div class="product-cell"><span class="product-thumb">${brandMark(productIdentity(p).brand,true)}</span><div><b>${esc(title(p))}</b><small>${esc(p.name)} · ${esc(detail(p))}</small><span class="sku">${esc(p.sku)}</span></div></div></td><td>${badge(p.owner)}</td><td><b>${range(p)}</b><small>so‘m${p.minPrice===undefined?' · oraliq belgilanmagan':''}</small></td><td><span class="status ${isLowStock(p)?'warning':''}">${stock(p)} dona</span><small>Eslatma chegarasi ${stockLimit(p)} dona</small></td><td><div class="row-actions">${allowed('stock')?button('Kirim','purchase','plus','compact secondary',`data-id="${p.id}"`):''}${allowed('products')?button('Eslatma','stock-limit','bell','compact secondary',`data-id="${p.id}"`):''}${allowed('prices')?button('Narx','catalog-price','settings','compact secondary',`data-id="${p.id}"`):''}${allowed('products')?button('Tahrirlash','edit-product','settings','compact secondary',`data-id="${p.id}"`):''}${boss()?button('O‘chirish','delete-product','trash','compact danger',`data-id="${p.id}"`):''}${allowed('defects')?button('Nuqson','defect','alert','compact secondary',`data-id="${p.id}"`):''}</div></td></tr>`).join('')}</tbody></table>${rows.length?'':empty('Mahsulot topilmadi')}</div></section>`;
+  const rows=visibleProducts(),value=inventoryValue(state.products),shownProducts=limited('inventory',rows);
+  return heading('Mahsulotlar','Model → kim uchun → g‘ilof turi → sifat. Rang va naqshlar birga sanaladi.',allowed('products')&&allowed('stock')?button('G‘iloflarni tez kiritish','case-groups')+button('Boshqa mahsulot','new-product','plus','secondary'):'')+`<div class="inventory-summary"><span><b>${activeProducts().length}</b> guruh</span><span><b>${activeProducts().reduce((s,p)=>s+stock(p),0)}</b> dona omborda</span><span class="amber"><b>${activeProducts().filter(isLowStock).length}</b> kam qolgan</span></div>${boss()?`<div class="inventory-values"><div><span>Ombordagi mahsulot tannarxi</span><b>${money(value.cost)} <small>so‘m</small></b></div><div><span>Yuqori narx bo‘yicha qiymati</span><b>${money(value.retail)} <small>so‘m</small></b></div><p>Sotilmagan zaxira foydadan ayrilmaydi.</p></div>`:''}<section class="panel inventory-panel">${catalogFilters()}<div class="list-toolbar">${button('Kam qoldiqlar','lowstock','alert','secondary')}${boss()?button('Kirimlar tarixi','purchase-history','download','secondary')+button('Nuqsonlar tarixi','defect-history','alert','secondary'):''}${button('CSV','export-products','download','secondary')}</div><div class="table-scroll"><table class="inventory-records"><thead><tr><th>MAHSULOT GURUHI</th><th>EGASI</th><th>NARX ORALIG‘I</th><th>QOLDIQ</th><th>AMALLAR</th></tr></thead><tbody>${shownProducts.rows.map(p=>`<tr><td><div class="product-cell"><span class="product-thumb">${brandMark(productIdentity(p).brand,true)}</span><div><b>${esc(title(p))}</b><small>${esc(p.name)} · ${esc(detail(p))}</small><span class="sku">${esc(p.sku)}</span></div></div></td><td>${badge(p.owner)}</td><td><b>${range(p)}</b><small>so‘m${p.minPrice===undefined?' · oraliq belgilanmagan':''}</small></td><td><span class="status ${isLowStock(p)?'warning':''}">${stock(p)} dona</span><small>Eslatma chegarasi ${stockLimit(p)} dona</small></td><td><div class="row-actions">${allowed('stock')?button('Kirim','purchase','plus','compact secondary',`data-id="${p.id}"`):''}${allowed('products')?button('Eslatma','stock-limit','bell','compact secondary',`data-id="${p.id}"`):''}${allowed('prices')?button('Narx','catalog-price','settings','compact secondary',`data-id="${p.id}"`):''}${allowed('products')?button('Tahrirlash','edit-product','settings','compact secondary',`data-id="${p.id}"`):''}${boss()?button('O‘chirish','delete-product','trash','compact danger',`data-id="${p.id}"`):''}${allowed('defects')?button('Nuqson','defect','alert','compact secondary',`data-id="${p.id}"`):''}</div></td></tr>`).join('')}</tbody></table>${rows.length?'':empty('Mahsulot topilmadi')}</div>${shownProducts.more}</section>`;
 }
 function filteredSales(){const w=reportWindow(period);return state.sales.filter(s=>(boss()||s.seller===user)&&(owner==='all'||s.items.some(i=>i.owner===owner))&&(inWindow(s,w)||s.returnAt&&inWindow({at:s.returnAt},w))).slice().reverse();}
 function salesTable(rows){if(!rows.length)return empty('Sotuv topilmadi','Davrni o‘zgartiring yoki yangi sotuv kiriting.');return `<div class="table-scroll"><table class="sales-records"><thead><tr><th>CHEK / SANA</th><th>MAHSULOT</th><th>SOTUVCHI / KASSA</th><th>JAMI SAVDO</th><th>HOLATI</th><th></th></tr></thead><tbody>${rows.map(s=>{const debt=state.debts.find(d=>d.saleId===s.id);return `<tr><td><b>#${s.id}</b><small>${s.date} · ${s.time}</small></td><td><b>${esc(title(s.items[0]))}${s.items.length>1?' +'+(s.items.length-1):''}</b><small>${s.items.reduce((sum,i)=>sum+i.qty,0)} dona · ${[...new Set(s.items.map(i=>name(i.owner)))].join(', ')}</small></td><td><b>${name(s.seller)}</b><small>${esc(s.payment)} · Umumiy kassa</small></td><td><b>${money(saleTotal(s))}</b><small>so‘m</small></td><td><span class="status ${s.returned?'returned':debt?.balance?'warning':''}">${s.returned?'Qaytarilgan':debt?.balance?'Nasiya: '+money(debt.balance):'To‘langan'}</span>${s.exception?'<small class="amber">Narxdan tashqari</small>':''}</td><td><button class="icon-btn" data-action="receipt" data-id="${s.id}" aria-label="${s.id} tafsilotlari">${icon('arrow')}</button></td></tr>`;}).join('')}</tbody></table></div>`;}
@@ -300,18 +314,19 @@ function cashPage(){
   const visible=[...rows,...legacy.filter(e=>boss()||e.actor===user)]
     .filter(m=>!needle||[m.note,name(m.actor),flowName(m.kind),m.amount].join(' ').toLowerCase().includes(needle))
     .sort((a,b)=>eventTime(b)-eventTime(a));
+  const shown=limited('cash',visible),ledgerIds=new Set(state.movements.map(x=>x.id));
   return heading('Kirim va chiqim','Har bir pul harakati: kim, qayerdan, qayerga va nima uchun.',button('Pul harakatini yozish','flow','plus'))+
     (boss()?`<div class="stats-grid three">${ACCOUNTS.map(([id,label])=>stat(label,balances[id],'wallet','Hisob bo‘yicha kutilayotgan qoldiq',id===CASH_ACCOUNT,'so‘m',true)).join('')}</div>`:'')+
     `<div class="info-banner">${icon('shield')}<span>Xato yozuvni tafsilotidan sabab bilan bekor qiling, keyin to‘g‘risini kiriting. Eski yozuv saqlanadi; tuzatish bugungi sanada hisoblanadi.</span></div>
     <section class="panel"><div class="panel-heading"><div><h2>${boss()?'Pul harakatlari':'Men kiritgan harakatlar'}</h2><p>Sotuv, qarz to‘lovi va ijara to‘lovi ham shu yerda</p></div></div>
     <div class="list-toolbar">${searchbar('Izoh, xodim yoki summani qidiring…')}</div>
-    <div class="table-scroll"><table class="movement-records"><thead><tr><th>SANA / XODIM</th><th>AMAL / HISOB</th><th>IZOH</th><th>SUMMA / HOLAT</th><th></th></tr></thead><tbody>${visible.map(m=>`<tr>
+    <div class="table-scroll"><table class="movement-records"><thead><tr><th>SANA / XODIM</th><th>AMAL / HISOB</th><th>IZOH</th><th>SUMMA / HOLAT</th><th></th></tr></thead><tbody>${shown.rows.map(m=>`<tr>
       <td>${m.date||localDate(new Date(m.at))}<small>${name(m.actor)}</small></td>
       <td><b>${flowName(m.kind)}</b><small>${accountName(m.account)}${m.kind==='transfer'?' · avvalgi o‘tkazma':''}${m.kind==='reimbursement'?' → '+name(m.person):''}</small></td>
       <td>${esc(m.note)}${m.reference?`<small>${esc(movementReference(m))}</small>`:''}</td>
       <td><b>${money(m.amount)} so‘m</b>${m.voidedBy?'<small class="amber">Bekor qilingan · tarixda saqlanadi</small>':m.kind==='reversal'?'<small class="green-text">Tuzatish yozuvi</small>':''}</td>
-      <td>${state.movements.some(x=>x.id===m.id)?button('Tafsilot','movement-detail','receipt','compact secondary',`data-id="${esc(m.id)}"`):'<small>Avvalgi yozuv</small>'}</td>
-    </tr>`).join('')}</tbody></table>${visible.length?'':empty('Harakat topilmadi')}</div></section>
+      <td>${ledgerIds.has(m.id)?button('Tafsilot','movement-detail','receipt','compact secondary',`data-id="${esc(m.id)}"`):'<small>Avvalgi yozuv</small>'}</td>
+    </tr>`).join('')}</tbody></table>${visible.length?'':empty('Harakat topilmadi')}</div>${shown.more}</section>
     <section class="panel section-gap"><div class="panel-heading"><div><h2>Xodimga qaytariladigan pul</h2><p>O‘z cho‘ntagidan qilgan xarajatlar va kassaga qo‘shgan pul</p></div></div><div class="balance-list">${people(state).filter(u=>u.id!=='aziz'&&(boss()||u.id===user)).map(u=>`<div><span>${u.name}</span><b>${money(staffPayable(state,u.id))} so‘m</b></div>`).join('')}</div></section>${boss()?rentPanel()+closingPanel():''}`;
 }
 function movementReference(m){
@@ -330,7 +345,7 @@ function employees(){
   bossGuard();
   const persons=boss()?people(state):people(state).filter(u=>u.id===user),w=reportWindow(period);
   const rows=state.sales.filter(s=>(boss()?employee==='all'||s.seller===employee:s.seller===user)&&inWindow(s,w)).slice().reverse().flatMap(s=>s.items.map(i=>({s,i})));
-  return heading(boss()?'Jamoa va sotuvlar':'Mening sotuvlarim','Sotuvchi savdosi bilan mahsulot egaligi alohida hisoblanadi.')+periodBar()+`<div class="employee-grid">${persons.map(u=>{const m=businessReport(state,{period,seller:u.id,owner:'all'});return `<section class="panel employee-card"><div class="employee-top"><span class="avatar large">${u.initials}</span><span class="status">Faol</span></div><h2>${u.name}</h2><p>${u.role}</p><div class="employee-metrics"><div><span>Cheklar</span><b>${m.count} ta</b></div><div><span>Sotilgan mahsulot</span><b>${m.units} dona</b></div><div><span>Savdo summasi</span><b>${money(m.revenue)} so‘m</b></div>${boss()?`<div><span>Sotilgan tovar tannarxi</span><b>${money(m.cogs)} so‘m</b></div><div><span>Keltirgan yalpi foyda</span><b>${money(m.gross)} so‘m</b></div><div><span>Xizmat foydasi · ${m.serviceCount} ta</span><b>${money(m.serviceProfit)} so‘m</b></div><div><span>Xarajatlardan keyingi natija</span><b>${money(m.net)} so‘m</b></div>`:''}</div>${button('Xizmatlarini ko‘rish','employee-services','settings','secondary',`data-id="${u.id}"`)}</section>`;}).join('')}</div><section class="panel section-gap"><div class="panel-heading"><div><h2>Kim nima va qanchaga sotdi?</h2><p>Maosh boshliq bilan kelishiladi. To‘langan maosh «Kirim va chiqim»ga yoziladi.</p></div>${boss()?`<label class="staff-select">Xodim<select id="employee-filter">${options([['all','Hammasi'],...people(state).map(u=>[u.id,u.name])],employee)}</select></label>`:''}</div><div class="table-scroll"><table><thead><tr><th>SANA / XODIM</th><th>MAHSULOT / EGASI</th><th>SONI</th><th>AMALDAGI NARX</th><th>JAMI</th>${boss()?'<th>TANNARX / YALPI FOYDA</th>':''}</tr></thead><tbody>${rows.map(({s,i})=>`<tr><td><b>${name(s.seller)}</b><small>${s.date} · ${s.id}</small></td><td><b>${esc(title(i))}</b><small>${esc(i.name)} · ${name(i.owner)}${s.returned?' · qaytarilgan':''}</small></td><td>${i.qty}</td><td><b>${money(i.price)}</b><small>Oraliq: ${i.listPrice===undefined?'—':money(i.minPrice??i.listPrice)+' – '+money(i.listPrice)}</small></td><td>${money(i.qty*i.price)}</td>${boss()?`<td>${money(i.cost)}<small>Foyda: ${s.returned?'qaytarilgan':money(i.qty*i.price-i.cost)}</small></td>`:''}</tr>`).join('')}</tbody></table>${rows.length?'':empty('Bu davrda sotuv yo‘q')}</div></section>`;
+  return heading(boss()?'Jamoa va sotuvlar':'Mening sotuvlarim','Sotuvchi savdosi bilan mahsulot egaligi alohida hisoblanadi.')+periodBar()+`<div class="employee-grid">${persons.map(u=>{const m=businessReport(state,{period,seller:u.id,owner:'all'});return `<section class="panel employee-card"><div class="employee-top"><span class="avatar large">${u.initials}</span><span class="status">Faol</span></div><h2>${u.name}</h2><p>${u.role}</p><div class="employee-metrics"><div><span>Cheklar</span><b>${m.count} ta</b></div><div><span>Sotilgan mahsulot</span><b>${m.units} dona</b></div><div><span>Savdo summasi</span><b>${money(m.revenue)} so‘m</b></div>${boss()?`<div><span>Sotilgan tovar tannarxi</span><b>${money(m.cogs)} so‘m</b></div><div><span>Keltirgan yalpi foyda</span><b>${money(m.gross)} so‘m</b></div><div><span>Xizmat foydasi · ${m.serviceCount} ta</span><b>${money(m.serviceProfit)} so‘m</b></div><div><span>Xarajatlardan keyingi natija</span><b>${money(m.net)} so‘m</b></div>`:''}</div>${button('Xizmatlarini ko‘rish','employee-services','settings','secondary',`data-id="${u.id}"`)}</section>`;}).join('')}</div><section class="panel section-gap"><div class="panel-heading"><div><h2>Kim nima va qanchaga sotdi?</h2><p>Maosh boshliq bilan kelishiladi. To‘langan maosh «Kirim va chiqim»ga yoziladi.</p></div>${boss()?`<label class="staff-select">Xodim<select id="employee-filter">${options([['all','Hammasi'],...people(state).map(u=>[u.id,u.name])],employee)}</select></label>`:''}</div><div class="table-scroll"><table><thead><tr><th>SANA / XODIM</th><th>MAHSULOT / EGASI</th><th>SONI</th><th>AMALDAGI NARX</th><th>JAMI</th>${boss()?'<th>TANNARX / YALPI FOYDA</th>':''}</tr></thead><tbody>${limited('employees',rows).rows.map(({s,i})=>`<tr><td><b>${name(s.seller)}</b><small>${s.date} · ${s.id}</small></td><td><b>${esc(title(i))}</b><small>${esc(i.name)} · ${name(i.owner)}${s.returned?' · qaytarilgan':''}</small></td><td>${i.qty}</td><td><b>${money(i.price)}</b><small>Oraliq: ${i.listPrice===undefined?'—':money(i.minPrice??i.listPrice)+' – '+money(i.listPrice)}</small></td><td>${money(i.qty*i.price)}</td>${boss()?`<td>${money(i.cost)}<small>Foyda: ${s.returned?'qaytarilgan':money(i.qty*i.price-i.cost)}</small></td>`:''}</tr>`).join('')}</tbody></table>${rows.length?'':empty('Bu davrda sotuv yo‘q')}</div>${limited('employees',rows).more}</section>`;
 }
 function reports(){bossGuard();const m=report();return heading('Hisobotlar','Yangi davr boshlansa ko‘rsatkichlar yangilanadi, avvalgi yozuvlar saqlanadi.',button('CSV yuklash','export-report','download','secondary'))+periodBar()+(!boss()?`<div class="stats-grid three">${stat('Mening savdo summam',m.revenue,'wallet','Nasiya bilan birga',true)}${stat('Mahsulotlar',m.units,'box','Qaytarishlar hisobga olingan',false,'dona')}${stat('Cheklar',m.count,'receipt','Tanlangan davr',false,'ta')}</div><div class="info-banner">${icon('shield')}<span>Tannarx va foyda hisoboti boshliq ko‘rinishida ochiladi.</span></div>`:`<div class="report-grid"><section class="panel profit-report"><div class="panel-heading"><div><h2>Foyda va zarar</h2><p>${owner==='all'?'Do‘kon bo‘yicha':name(owner)+' mahsulotlari bo‘yicha'}</p></div>${icon('chart')}</div>${[['Savdo summasi · nasiya bilan',m.revenue],['Sotilgan mahsulot tannarxi',-m.cogs],['Yalpi foyda',m.gross],['Qo‘shimcha daromad',m.income],['Qo‘shimcha xizmat foydasi',m.serviceProfit],['Kiritilgan xarajatlar',-m.expenses],['Yaroqsiz tovar zarari',-m.loss],['Oylik ijara'+(m.rentIncluded?'':' · ayrilmagan'),-m.rent]].map(([label,value],i)=>`<div class="report-line ${i===2?'subtotal':''}"><span>${label}</span><b>${money(value)} <small>so‘m</small></b></div>`).join('')}<div class="net-profit"><span>Sof natija${m.rentIncluded?'':' · ijara ayrilmagan'}</span><b>${money(m.net)} <small>so‘m</small></b></div><p class="report-hint">Faqat kiritilgan xarajatlar hisoblandi. Maosh, soliq va boshqa chiqimlar yozilganidan keyin natijaga ta’sir qiladi. Qarz to‘lovi savdo summasiga qayta qo‘shilmaydi.</p></section><section class="panel"><div class="panel-heading"><div><h2>Mahsulot egalari bo‘yicha</h2><p>Sotuvchi kimligidan qat’i nazar</p></div>${icon('users')}</div>${owners(state).map(o=>{const a=businessReport(state,{period,owner:o.id});return `<div class="owner-report"><div class="owner-report-title">${badge(o.id)}<span>${state.products.filter(p=>p.owner===o.id).reduce((s,p)=>s+stock(p),0)} dona qoldiq</span></div><div><span>Savdo summasi</span><b>${money(a.revenue)}</b></div><div><span>Sotilgan tovar tannarxi</span><b>${money(a.cogs)}</b></div><div><span>Yalpi foyda</span><b>${money(a.gross)}</b></div></div>`;}).join('')}<div class="inline-note">Boshqa egaga tegishli savdo pulini taqsimlash qoidasi hali kelishilmagan. Avtomatik hisob-kitob qilinmaydi.</div></section></div>${rentPanel()}`)+`<section class="panel section-gap"><div class="panel-heading"><div><h2>Hisobot davrlari</h2><p>Asia/Tashkent vaqti. Umumiy hisob, qoldiq, kassa va qarzlar davom etadi.</p></div></div><div class="period-rules"><span><b>Kun</b>07:00 dan</span><span><b>Hafta</b>Yakshanba 23:00 dan</span><span><b>Oy</b>1-sana 07:00 dan</span><span><b>Yil</b>31-dekabr 23:00 dan</span></div></section>`;}
 function settings(){return heading('Sozlamalar','Do‘kon ma’lumoti, saqlash holati va amallar tarixi.')+`<div class="report-grid"><section class="panel settings-panel"><h2>Do‘kon ma’lumoti</h2><form id="settings-form">${boss()?field('Boshliq ismi','adminName','text',name('aziz'),'maxlength="60"'):''}<label>Do‘kon nomi<input name="shop" value="${esc(state.settings.shop)}" maxlength="35" required ${boss()?'':'disabled'}></label>${boss()?'<button class="btn primary" type="submit">Saqlash</button>':'<p>Faqat boshliq o‘zgartiradi.</p>'}</form>${boss()?`<div class="section-gap">${button('Turlar va xodimlar ruxsati','nav','settings','primary','data-page="admin"')}${button('Boshlang‘ich qoldiqlar','opening-balances','wallet','secondary')}</div>`:''}<h3 class="section-gap">Ruxsatlar</h3><p>Otabek xodimlarning har bir amalini Boshqaruv bo‘limidan yoqib-o‘chiradi. Umumiy tushum, foyda va xodimlar hisobotini faqat Otabek ko‘radi.</p></section>${dataPanel()}</div>${boss()?`<section class="panel section-gap"><div class="panel-heading"><div><h2>Amallar tarixi</h2><p>Yozuvlar o‘chirilmaydi; qaytarish va tuzatish alohida qayd etiladi.</p></div></div><div class="audit-list">${state.audit.slice(0,60).map(a=>`<div><span class="audit-dot"></span><span><b>${esc(a.text)}</b><small>${name(a.actor)} · ${a.date} · ${a.time}${a.via==='claude'?' · <b class="via-claude">Claude orqali</b>':''}</small></span></div>`).join('')}</div></section>`:''}`;}
@@ -674,7 +689,7 @@ function openingDebtModal(){bossGuard();openModal('Avvaldan qolgan qarz',`<form 
 function download(filename,text,type='text/csv;charset=utf-8'){const url=URL.createObjectURL(new Blob([type.includes('csv')?'\uFEFF':'',text],{type})),link=document.createElement('a');link.href=url;link.download=filename;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 function csv(rows){return rows.map(row=>row.map(value=>'"'+String(value??'').replace(/^[=+@-]/,"'$&").replaceAll('"','""')+'"').join(',')).join('\r\n');}
 function resetCatalog(){catalogOwner='all';brand='all';series='all';quality='all';audience='all';material='all';query='';category='all';}
-function navigate(target){if(!canVisit(state,user,target))throw Error('Bu bo‘lim Otabek tomonidan ruxsat etilmagan.');page=Object.hasOwn(pages,target)?target:'dashboard';resetCatalog();salesIndex=0;closeModal();render();window.scrollTo({top:0});}
+function navigate(target){if(!canVisit(state,user,target))throw Error('Bu bo‘lim Otabek tomonidan ruxsat etilmagan.');page=Object.hasOwn(pages,target)?target:'dashboard';limits={};resetCatalog();salesIndex=0;closeModal();render();window.scrollTo({top:0});}
 function bossGuard(){if(!boss())throw Error('Bu ma’lumotlarni faqat boshliq o‘zgartiradi.');}
 document.addEventListener('pointerdown',event=>{
   if(event.button!==0||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
@@ -708,10 +723,10 @@ document.addEventListener('click',event=>{
     case 'themes':openThemeModal();break;
     case 'theme-select':{const result=chooseTheme(value);if(!result.persisted)toast('Mavzu o‘zgardi. Brauzer xotirasiga saqlab bo‘lmadi.');break;}
     case 'nav':navigate(el.dataset.page);break;
-    case 'period':period=value;salesIndex=0;render();break;
-    case 'brand':brand=value;series='all';query='';render();break;
-    case 'series':series=value;query='';render();$('#search')?.focus();break;
-    case 'category':category=value;render();break;
+    case 'period':period=value;salesIndex=0;limits={};render();break;
+    case 'brand':brand=value;limits={};series='all';query='';render();break;
+    case 'series':series=value;limits={};query='';render();$('#search')?.focus();break;
+    case 'category':category=value;limits={};render();break;
     case 'catalog-reset':resetCatalog();render();break;
     case 'lowstock':navigate('lowstock');break;
     case 'stock-limit':stockLimitModal(id);break;
@@ -730,6 +745,7 @@ document.addEventListener('click',event=>{
     case 'receipt':receiptModal(id);break;
     case 'find-receipt':openModal('Chekni topish',`<form id="find-receipt-form">${field('Chek raqami','receipt','text','','placeholder="S-1123" maxlength="40"')}${submit('Topish')}</form>`);break;
     case 'return':returnModal(id);break;
+    case 'show-more':limits[el.dataset.key]=(limits[el.dataset.key]||LIST_STEP)+LIST_STEP;render();break;
     case 'sales-prev':salesIndex=Math.max(0,salesIndex-1);render();break;
     case 'sales-next':salesIndex++;render();break;
     case 'flow':flowModal();break;
@@ -779,7 +795,7 @@ document.addEventListener('input',event=>{
     input.setCustomValidity(valid?'':'Narxni butun so‘mda va ruxsat etilgan oraliqda kiriting.');
     if(valid){cart.find(r=>r.productId===input.dataset.price).price=value;$('#cart-total').innerHTML=money(cartTotal())+'<small> so‘m</small>';const mobileTotal=$('[data-mobile-cart-total]');if(mobileTotal)mobileTotal.innerHTML=money(cartTotal())+' <small>so‘m</small>';document.querySelectorAll('[data-price-note]').forEach(p=>p.textContent=priceNote(cart.find(r=>r.productId===p.dataset.priceNote)));}return;
   }
-  if(input.id==='search'){query=input.value;salesIndex=0;const position=input.selectionStart;render();$('#search').focus();$('#search').setSelectionRange(position,position);}
+  if(input.id==='search'){query=input.value;salesIndex=0;limits={};const position=input.selectionStart;render();$('#search').focus();$('#search').setSelectionRange(position,position);}
   if(input.closest('#closing-form'))updateClosingPreview();
   if(input.name==='received'&&$('#debt-preview'))$('#debt-preview').textContent='Qoladigan qarz: '+money(Math.max(0,cartTotal()-Number(input.value)))+' so‘m';
 });
@@ -791,12 +807,12 @@ document.addEventListener('change',event=>{
   if(input.name==='brand'){const list=input.form?.querySelector('#phone-model-options');if(list)list.innerHTML=modelOptions(input.value);}
   if(input.closest('#closing-form'))updateClosingPreview();
   if(input.id==='role'){user=input.value;owner='all';employee='all';cart=[];navigate('dashboard');toast(name(user)+' demo ko‘rinishi.');}
-  else if(input.id==='owner-filter'){owner=input.value;render();}
-  else if(input.id==='catalog-owner'){catalogOwner=input.value;render();}
-  else if(input.id==='audience-filter'){audience=input.value;render();}
-  else if(input.id==='material-filter'){material=input.value;render();}
-  else if(input.id==='quality-filter'){quality=input.value;render();}
-  else if(input.id==='employee-filter'){employee=input.value;render();}
+  else if(input.id==='owner-filter'){limits={};owner=input.value;render();}
+  else if(input.id==='catalog-owner'){limits={};catalogOwner=input.value;render();}
+  else if(input.id==='audience-filter'){limits={};audience=input.value;render();}
+  else if(input.id==='material-filter'){limits={};material=input.value;render();}
+  else if(input.id==='quality-filter'){limits={};quality=input.value;render();}
+  else if(input.id==='employee-filter'){limits={};employee=input.value;render();}
   else if(input.name==='mode'&&input.closest('#sale-form')){
     const credit=input.value==='credit';$('#credit-fields').hidden=!credit;$('#credit-fields').querySelectorAll('input').forEach(i=>i.disabled=!credit);
     const exception=cart.some(r=>outsideRange(state.products.find(p=>p.id===r.productId),r.price));$('#sale-form [name="note"]').required=credit||exception;

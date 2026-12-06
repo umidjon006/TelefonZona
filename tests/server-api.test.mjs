@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {applyDelta} from '../src/sync.js';
 import assert from 'node:assert/strict';
 import {boot,PRODUCT,PASSWORDS} from './server-helpers.mjs';
 import {readBackup} from '../src/backup.js';
@@ -326,5 +327,6 @@ test('polling: unchanged state answers cheaply, changes bump the version',async(
   await boss.command('product.register',{data:{...PRODUCT,name:'Boshqa kabel'}});
   const next=(await boybek.get('/api/state?since='+first.version)).json;
   assert.equal(next.version,first.version+1);
-  assert.equal(next.view.products.length,2);
+  assert.ok(next.delta&&!next.view,'only the change travels');
+  assert.equal(applyDelta(first.view,next.delta).products.length,2);
 }));

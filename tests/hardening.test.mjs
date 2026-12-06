@@ -110,4 +110,7 @@ test('BUG-008: errors name the field that is wrong',()=>{
   assert.throws(add({cost:0}),/tannarxini/);
   assert.throws(add({name:'  '}),/nomini/);
   assert.throws(add({qty:0}),/sonini/);
+  runCommand(s,'staff.permissions',{person:'sardor',name:'Boybek',permissions:{credit:false}},'aziz');
+  assert.throws(()=>runCommand(s,'sale.record',{cart:[{productId:p.id,qty:1,price:30000}],received:0,data:{payment:'Naqd',customer:'Ali',phone:'+998901234567',due:'2031-01-01',note:'Nasiya'}},'sardor'),/«Nasiya savdo qilish» uchun Otabek ruxsati kerak/,'the message names the missing permission');
+  assert.throws(()=>runCommand(s,'sale.record',{cart:[{productId:p.id,qty:1,price:30000},{productId:p.id,qty:1,price:30000}],received:60000,data:{payment:'Naqd'}},'aziz'),/bitta qatorga/);
 });
