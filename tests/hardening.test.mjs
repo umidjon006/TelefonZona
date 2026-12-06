@@ -128,3 +128,19 @@ test('fuzz finds: a rent payment can be corrected; an opening debt below what wa
   assert.throws(()=>runCommand(s,'opening.set',{accounts:{cash:0},payables:{jasur:10000,sardor:0},note:'xato'},'aziz'),/kamida 40000 so‘m bo‘lsin/);
   runCommand(s,'opening.set',{accounts:{cash:0},payables:{jasur:40000,sardor:0},note:'to‘g‘ri'},'aziz');
 });
+
+test('a fresh live shop tells Otabek what is still missing: staff accounts and the outside backup',async()=>{
+  const ctx=await boot({passwords:false,secureCookies:true});
+  try{
+    await ctx.auth.setPassword('aziz','otabek-sinov-1');
+    const boss=await ctx.signIn('aziz');
+    let reminders=(await boss.get('/api/reminders')).json.reminders;
+    assert.ok(reminders.some(r=>r.action==='accounts'&&/Boybek va Asilbek: hali hisob ochilmagan/.test(r.text)),JSON.stringify(reminders));
+    assert.ok(reminders.some(r=>r.action==='offsite'));
+    await ctx.auth.setPassword('sardor','boybek-sinov-1');await ctx.auth.setPassword('jasur','asilbek-sinov-1');
+    reminders=(await boss.get('/api/reminders')).json.reminders;
+    assert.equal(reminders.some(r=>r.action==='accounts'),false,'gone once both can sign in');
+    const seller=await ctx.signIn('sardor');
+    assert.equal((await seller.get('/api/reminders')).json.reminders.some(r=>r.kind==='setup'),false,'sellers never see setup notes');
+  }finally{await ctx.close();}
+});

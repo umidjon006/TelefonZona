@@ -145,6 +145,10 @@ export async function createApp({store,auth,config,log=()=>{},oauth=new OAuth(st
     if(!isAdmin(actor))return [];
     const bytes=stateBytes();
     const out=bytes>=STATE_WARN_BYTES?[{kind:'system',level:'danger',text:`Do‘kon ma’lumotlari ${Math.round(bytes/1048576)} MB ga yetdi (chegara 64 MB). Dasturchiga ayting: eski yillarni arxivlash kerak.`}]:[];
+    // Setup still missing on a live shop: staff who cannot sign in yet, and no copy outside the server.
+    const noAccount=DEFAULT_PEOPLE.filter(p=>!isAdmin(p.id)&&!auth.account(p.id)).map(p=>people(store.read().state).find(x=>x.id===p.id)?.name||p.id);
+    if(noAccount.length)out.push({kind:'setup',level:'today',action:'accounts',text:`${noAccount.join(' va ')}: hali hisob ochilmagan, tizimga kira olmaydi.`});
+    if(config.secureCookies&&!offsite?.status().configured)out.push({kind:'setup',level:'today',action:'offsite',text:'Tashqi zaxira (Google Drive) yoqilmagan: ma’lumot faqat serverda turibdi.'});
     for(const lock of auth.recentLockouts())out.push({kind:'system',level:'warn',text:`Oxirgi sutkada «${lock.username}» logini bilan ${lock.n} marta ko‘p xato parol kiritilib, urinish to‘xtatildi. Siz bo‘lmasangiz, Xavfsizlik tarixini ko‘ring.`});
     return out;
   };
