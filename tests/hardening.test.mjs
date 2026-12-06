@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {gunzipSync} from 'node:zlib';
 import {createEmptyState} from '../src/model.js';
-import {prepareState} from '../src/business.js';
+import {prepareState,localDate as localDateNow} from '../src/business.js';
 import {runCommand} from '../src/commands.js';
 import {readBackup,SERVER_LIMITS} from '../src/backup.js';
 import {openDatabase} from '../server/db.js';
@@ -113,4 +113,18 @@ test('BUG-008: errors name the field that is wrong',()=>{
   runCommand(s,'staff.permissions',{person:'sardor',name:'Boybek',permissions:{credit:false}},'aziz');
   assert.throws(()=>runCommand(s,'sale.record',{cart:[{productId:p.id,qty:1,price:30000}],received:0,data:{payment:'Naqd',customer:'Ali',phone:'+998901234567',due:'2031-01-01',note:'Nasiya'}},'sardor'),/«Nasiya savdo qilish» uchun Otabek ruxsati kerak/,'the message names the missing permission');
   assert.throws(()=>runCommand(s,'sale.record',{cart:[{productId:p.id,qty:1,price:30000},{productId:p.id,qty:1,price:30000}],received:60000,data:{payment:'Naqd'}},'aziz'),/bitta qatorga/);
+});
+
+test('fuzz finds: a rent payment can be corrected; an opening debt below what was repaid is refused clearly',()=>{
+  const s=fresh();
+  const month=localDateNow().slice(0,7);
+  runCommand(s,'rent.set',{month,amount:1000000,note:'ijara'},'aziz');
+  runCommand(s,'rent.pay',{id:s.rents[0].id,amount:300000,account:'cash',note:'birinchi'},'aziz');
+  const pay=s.movements.find(m=>m.kind==='rent-payment');
+  runCommand(s,'movement.correct',{id:pay.id,data:{amount:250000,account:'cash',note:'aslida kam'}},'aziz');
+  assert.equal(s.rents[0].paid,250000,'the corrected payment replaces the old one');
+  runCommand(s,'opening.set',{accounts:{cash:0},payables:{jasur:50000,sardor:0},note:'boshlang‘ich'},'aziz');
+  runCommand(s,'flow.record',{data:{kind:'reimbursement',account:'cash',amount:40000,person:'jasur',note:'qaytarildi'}},'aziz');
+  assert.throws(()=>runCommand(s,'opening.set',{accounts:{cash:0},payables:{jasur:10000,sardor:0},note:'xato'},'aziz'),/kamida 40000 so‘m bo‘lsin/);
+  runCommand(s,'opening.set',{accounts:{cash:0},payables:{jasur:40000,sardor:0},note:'to‘g‘ri'},'aziz');
 });

@@ -201,14 +201,20 @@ export function payRent(state, id, amount, account, actor, note, at=new Date()) 
   const rent=state.rents.find(r=>r.id===id);
   if(!rent||amount>rent.amount-rent.paid)throw Error('To‘lov ijara qoldig‘idan oshmasin.');
   const op=operation(state,actor,'rent-payment',`${rent.month} ijara to‘lovi: ${amount} so‘m`,at);
-  movement(state,{kind:'rent-payment',amount,account,reference:id,note},actor,at,op);rent.paid+=amount;
+  const entry=movement(state,{kind:'rent-payment',amount,account,reference:id,note},actor,at,op);rent.paid+=amount;
   notify(state,actor,`${rent.month} ijarasi uchun ${amount} so‘m to‘landi`,at);
+  return entry;
 }
 export function setOpeningBalances(state, accounts, payables, actor, note, at=new Date()) {
   bossOnly(actor);noteOK(note);
   for(const [id] of ACCOUNTS)amountOK(accounts[id],true);
   for(const id of ['jasur','sardor'])amountOK(payables[id],true);
   prepareState(state);
+  // What the shop has already paid a worker back cannot exceed what it owed them.
+  for(const id of ['jasur','sardor']){
+    const movementsEffect=staffPayable(state,id)-(state.settings.openingPayables?.[id]||0);
+    if(movementsEffect+payables[id]<0){const who=state.settings.people?.find(p=>p.id===id)?.name||id;throw Error(`${who}ga boshlang‘ich qarz kamida ${-movementsEffect} so‘m bo‘lsin: unga shuncha pul qaytarilgan.`);}
+  }
   state.settings.openingAccounts={[CASH_ACCOUNT]:accounts[CASH_ACCOUNT]};state.settings.openingPayables={...payables};
   operation(state,actor,'opening-balances',`Boshlang‘ich pul va xodim qarzlari: ${note}`,at);
 }
