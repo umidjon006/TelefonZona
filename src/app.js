@@ -963,4 +963,4 @@ else{
     }
   }
 }
-if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>toast('Offline interfeys keshi o‘rnatilmadi. Yozuvlar brauzerda saqlanadi.'));
+if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{if(!SERVER_MODE)toast('Offline interfeys keshi o‘rnatilmadi. Yozuvlar brauzerda saqlanadi.');});
