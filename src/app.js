@@ -451,7 +451,7 @@ function accountMenu(value){
   else if(value==='logout')later(logout());
 }
 function passwordModal(){
-  openModal('Parolni almashtirish',`<form id="password-form"><label>Joriy parol<input name="current" type="password" autocomplete="current-password" required></label><label>Yangi parol (kamida 8 belgi)<input name="next" type="password" autocomplete="new-password" minlength="8" maxlength="128" required></label><label>Yangi parolni takrorlang<input name="again" type="password" autocomplete="new-password" minlength="8" maxlength="128" required></label><p class="form-help">Parol almashsa, boshqa qurilmalardan chiqib ketasiz. Bu qurilmada davom etasiz.</p>${submit('Parolni almashtirish')}</form>`);
+  openModal('Parolni almashtirish',`<form id="password-form"><label>Joriy parol<input name="current" type="password" autocomplete="current-password" required></label><label>Yangi parol (kamida 10 belgi)<input name="next" type="password" autocomplete="new-password" minlength="8" maxlength="128" required></label><label>Yangi parolni takrorlang<input name="again" type="password" autocomplete="new-password" minlength="8" maxlength="128" required></label><p class="form-help">Parol almashsa, boshqa qurilmalardan chiqib ketasiz. Bu qurilmada davom etasiz.</p>${submit('Parolni almashtirish')}</form>`);
 }
 async function connectorsModal(){
   const {connectors}=await api.connectors();
@@ -963,4 +963,21 @@ else{
     }
   }
 }
+// Every password field gets an eye button: pressed, the password is shown; pressed again, hidden.
+// Fields are wrapped as they appear (sign-in, forced change, password and account dialogs).
+const EYE='<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+const EYE_OFF='<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18"/><path d="M10.6 5.1A10.4 10.4 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.1M6.6 6.6C3.9 8.4 2 12 2 12s3.6 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>';
+function addPasswordToggles(root=document){
+  for(const input of root.querySelectorAll('input[type="password"]:not([data-eye])')){
+    input.dataset.eye='1';
+    const wrap=document.createElement('span');wrap.className='password-wrap';input.replaceWith(wrap);wrap.append(input);
+    const toggle=document.createElement('button');toggle.type='button';toggle.className='password-toggle';toggle.setAttribute('aria-label','Parolni ko‘rsatish');toggle.setAttribute('aria-pressed','false');toggle.innerHTML=EYE;
+    toggle.addEventListener('click',()=>{const show=input.type==='password';input.type=show?'text':'password';toggle.innerHTML=show?EYE_OFF:EYE;toggle.setAttribute('aria-pressed',String(show));toggle.setAttribute('aria-label',show?'Parolni yashirish':'Parolni ko‘rsatish');input.focus({preventScroll:true});});
+    // Sent and remembered as a password again, never left visible on the next screen.
+    input.form?.addEventListener('submit',()=>{input.type='password';toggle.innerHTML=EYE;toggle.setAttribute('aria-pressed','false');toggle.setAttribute('aria-label','Parolni ko‘rsatish');},{capture:true});
+    wrap.append(toggle);
+  }
+}
+new MutationObserver(()=>addPasswordToggles()).observe(document.body,{childList:true,subtree:true});
+addPasswordToggles();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{if(!SERVER_MODE)toast('Offline interfeys keshi o‘rnatilmadi. Yozuvlar brauzerda saqlanadi.');});

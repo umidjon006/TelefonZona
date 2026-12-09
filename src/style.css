@@ -244,3 +244,10 @@
 .inline-field input{flex:1;min-width:0}
 .check-row{flex-direction:row!important;align-items:center;gap:10px!important}
 .check-row input{width:auto!important}
+
+/* Password fields: an eye button inside the field shows or hides the password. */
+.password-wrap{position:relative;display:block;width:100%}
+.password-wrap>input{width:100%;padding-right:52px!important}
+.password-toggle{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:44px;height:44px;display:grid;place-items:center;border:0;border-radius:10px;background:transparent;color:var(--muted,#8a968d);cursor:pointer;padding:0;margin:0;min-height:0;box-shadow:none}
+.password-toggle:hover,.password-toggle[aria-pressed="true"]{color:var(--ink,#20382c)}
+.password-toggle:focus-visible{outline:3px solid var(--focus,#9ac781);outline-offset:-3px}

@@ -17,6 +17,10 @@ const COOKIE='tz_session';
 const MAX_BODY=1024*1024;
 // Bodies above this are gzipped when the client accepts it (shop state is mostly repeated JSON).
 const GZIP_FROM=1024;
+// The Claude sign-in page runs no other script: this one only adds the show/hide eye to the
+// password field, and the page's CSP allows exactly this text by its hash.
+const EYE_SCRIPT="document.querySelectorAll('input[type=password]').forEach(function(i){var w=document.createElement('span');w.className='pw';i.parentNode.insertBefore(w,i);w.appendChild(i);var b=document.createElement('button');b.type='button';b.className='eye';b.textContent='Ko\u2018rsatish';b.setAttribute('aria-pressed','false');b.onclick=function(){var s=i.type==='password';i.type=s?'text':'password';b.textContent=s?'Yashirish':'Ko\u2018rsatish';b.setAttribute('aria-pressed',String(s));i.focus();};i.form.addEventListener('submit',function(){i.type='password';});w.appendChild(b);});";
+const EYE_HASH="'sha256-"+createHash('sha256').update(EYE_SCRIPT).digest('base64')+"'";
 // Otabek is warned when the saved shop state grows near the server check limit (64 MB).
 const STATE_WARN_BYTES=48*1024*1024;
 function encode(req,body,headers){
@@ -323,7 +327,7 @@ export async function createApp({store,auth,config,log=()=>{},oauth=new OAuth(st
     return Object.fromEntries(new URLSearchParams(Buffer.concat(chunks).toString('utf8')));
   }
   const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const PAGE_CSP="default-src 'none'; style-src 'unsafe-inline'; form-action 'self' https://claude.ai https://claude.com http://localhost:* http://127.0.0.1:*; frame-ancestors 'none'; base-uri 'none'";
+  const PAGE_CSP="default-src 'none'; script-src "+EYE_HASH+"; style-src 'unsafe-inline'; form-action 'self' https://claude.ai https://claude.com http://localhost:* http://127.0.0.1:*; frame-ancestors 'none'; base-uri 'none'";
   const html=(res,status,body)=>{
     res.writeHead(status,baseHeaders({'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':PAGE_CSP}));
     res.end(`<!doctype html><html lang="uz"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>TelefonZona — ruxsat berish</title><style>
@@ -337,7 +341,8 @@ label.p:has(input:checked){border-color:var(--accent);box-shadow:0 0 0 2px var(-
 input[type=password],input[type=text]{width:100%;box-sizing:border-box;padding:14px;border:1px solid var(--line);border-radius:10px;background:transparent;color:var(--ink);font-size:16px;margin:6px 0 12px}
 button{width:100%;min-height:50px;border-radius:12px;border:1px solid var(--accent);font:inherit;font-weight:600;cursor:pointer;margin-top:8px}
 .go{background:var(--accent);color:var(--bg)}.no{background:transparent;color:var(--ink);border-color:var(--line)}
-.err{color:var(--danger);min-height:1.4em}</style></head><body><main>${body}</main></body></html>`);
+.err{color:var(--danger);min-height:1.4em}
+.pw{position:relative;display:block}.pw input{padding-right:104px}.eye{position:absolute;right:6px;top:6px;width:auto;min-height:40px;margin:0;padding:0 12px;border:0;background:transparent;color:var(--accent);font-size:14px}</style></head><body><main>${body}</main><script>${EYE_SCRIPT}</script></body></html>`);
   };
   const authorizeFields=params=>['response_type','client_id','redirect_uri','code_challenge','code_challenge_method','state','scope','resource']
     .map(key=>`<input type="hidden" name="${key}" value="${esc(params[key]??'')}">`).join('');
