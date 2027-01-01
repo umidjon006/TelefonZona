@@ -1,3 +1,18 @@
+# TelefonZona
+
+[![Tests](https://github.com/umidjon006/TelefonZona/actions/workflows/test.yml/badge.svg)](https://github.com/umidjon006/TelefonZona/actions/workflows/test.yml)
+
+Sales, stock and debt tracking for a phone accessories shop, with an MCP server so the owner can run it by talking to Claude.
+
+- **Safe AI writes:** Claude prepares a change and shows a preview. It is saved only after a person confirms.
+- **Works like an app:** an installable web app in Uzbek, designed for phones first.
+- **No runtime packages:** plain JavaScript, Node.js and its built-in SQLite.
+- **Tested:** run `npm test` for the full suite.
+
+The detailed guide below is in Uzbek.
+
+---
+
 # TelefonZona frontend
 
 Telefon aksessuarlari do‘koni uchun o‘zbekcha savdo va ombor demosi. Node.js 22+ kerak;
